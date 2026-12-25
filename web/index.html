@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101113">
+  <title>CYD Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <header><div class="wrap top">
+    <h1><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10"/><path d="M8 11h20v14H8z M13 16h3v3h-3z" fill="#121615" fill-rule="evenodd"/><path d="M10 23l5-4 3 2 5-6 3 4v4Z" fill="var(--green)"/></svg>CYD <span>Studio</span></h1>
+    <div id="connection"><i></i><span id="state">Verbinde …</span></div>
+    <button id="network" class="outline" aria-label="Netzwerk und Gerät"><b data-icon="wifi"></b><span>Netzwerk</span></button>
+  </div></header>
+  <nav class="wrap" aria-label="Anzeigemodus">
+    <div id="modes" class="segments">
+      <button disabled data-mode="3"><b data-icon="pixel"></b>Pixeluhr</button>
+      <button disabled data-mode="2"><b data-icon="sun"></b>Wetter</button>
+      <button disabled data-mode="0"><b data-icon="image"></b>Medien</button>
+    </div>
+  </nav>
+  <main class="wrap">
+    <section class="card editor">
+      <div class="row heading">
+        <h2>Vorschau</h2>
+        <span class="size" id="resolution">320 × 240 px</span>
+        <button id="zoom" class="plain" aria-label="Vorschau vergrößern" title="Vergrößern"><b data-icon="zoom"></b></button>
+      </div>
+      <div class="stage" id="stage">
+        <canvas id="screen" width="320" height="240" aria-label="Medienvorschau"></canvas>
+        <canvas id="face" width="320" height="240" aria-label="Vorschau des gewählten Modus" hidden></canvas>
+        <button id="shrink" class="outline" aria-label="Vorschau schließen"><b data-icon="close"></b></button>
+      </div>
+      <div id="mediaTools">
+      <div class="row meta">
+        <b data-icon="image"></b><strong id="filename">Testmotiv</strong>
+        <span id="filesize"></span><button class="plain" id="cancel" aria-label="Auswahl aufheben" hidden><b data-icon="close"></b></button>
+      </div>
+      <div class="row adjust"><span>Bildanpassung</span>
+        <div class="segments" id="fit" role="group" aria-label="Bildanpassung">
+          <button title="Vollständig mit Rand" aria-pressed="true"><b data-icon="fit"></b>Fit</button>
+          <button title="Bildschirm füllen und zuschneiden"><b data-icon="fill"></b>Fill</button>
+          <button title="Auf Displaygröße strecken"><b data-icon="stretch"></b>Stretch</button>
+        </div>
+      </div>
+      <input id="file" type="file" accept=".jpg,.jpeg,.png,.gif,image/jpeg,image/png,image/gif" hidden>
+      <button id="drop">
+        <b data-icon="cloud"></b>
+        <span><strong>Datei auswählen</strong><span class="desktop"> oder hier ablegen</span><small>GIF, JPG, JPEG oder PNG · bis 32 MiB</small></span>
+      </button>
+      <button class="primary" id="send" disabled><b data-icon="upload"></b><span id="sendText">Auf Display senden</span></button>
+      <progress id="progress" max="100" value="0" hidden></progress>
+      </div>
+      <div id="clockTools" hidden>
+        <div id="styleRow" hidden>
+          <div id="styleLabel">Design</div>
+          <div id="style" role="group" aria-labelledby="styleLabel">
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Nacht</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Klassik</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Sakura</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Blau</button>
+          </div>
+        </div>
+        <div class="row preference"><span>Zeitformat</span>
+          <div class="segments" id="twelve" role="group" aria-label="Zeitformat"><button>24 h</button><button>12 h</button></div>
+        </div>
+        <div class="row preference" id="secondsRow"><span>Sekunden</span>
+          <button id="seconds" role="switch" class="switch" aria-label="Sekunden anzeigen" aria-checked="true"></button>
+        </div>
+      </div>
+      <div id="weatherTools" hidden>
+        <form id="location">
+          <label for="city">Ort oder Postleitzahl</label>
+          <div class="row"><input type="text" id="city" placeholder="z. B. Berlin, DE" maxlength="40" minlength="2" required>
+          <button class="primary" id="saveCity">Speichern</button></div>
+        </form>
+        <div class="row weatherActions">
+          <button id="refreshWeather" class="outline compact">Aktualisieren</button>
+          <button id="clearCity">Ort entfernen</button>
+        </div>
+        <p>Der ESP32 sendet den Ort an <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> und lädt Wetterdaten alle 15 Minuten. Der erste Treffer wird verwendet.</p>
+      </div>
+      <p class="feedback" role="status" id="feedback" hidden></p>
+    </section>
+    <aside>
+      <section class="card controls">
+        <div class="row heading"><b data-icon="monitor"></b><h2>Display</h2>
+          <button id="power" class="switch" role="switch" aria-checked="true" aria-label="Display einschalten"></button>
+        </div>
+        <div class="row field"><label for="brightness">Helligkeit</label><output for="brightness" id="lightValue">80 %</output></div>
+        <div class="row slider"><b data-icon="dim"></b><input type="range" min="1" max="100" value="80" id="brightness"><b data-icon="sun"></b></div>
+        <div class="field">Rotation</div>
+        <div class="segments" id="rotation" role="group" aria-label="Displayrotation">
+          <button aria-pressed="true">0°</button><button>90°</button><button>180°</button><button>270°</button>
+        </div>
+      </section>
+      <section class="card controls" id="timeCard" hidden>
+        <div class="row heading"><b data-icon="clock"></b><h2>Zeit & Verbindung</h2></div>
+        <div class="row field"><span>Zeitzone</span>
+          <div class="segments" id="utc" role="group" aria-label="Zeitzone"><button>Berlin</button><button>UTC</button></div>
+        </div>
+        <div class="row field"><span>Zeitquelle</span><output id="timeSource">—</output></div>
+        <button id="sync" class="outline"><b data-icon="sync"></b>Browserzeit übernehmen</button>
+        <p id="syncInfo"></p>
+        <p id="weatherState" role="status" hidden></p>
+        <button class="outline" id="connect" hidden>Heimnetz einrichten</button>
+      </section>
+      <section class="card controls" id="playback">
+        <div class="row heading"><b data-icon="film"></b><h2>Wiedergabe</h2>
+          <button class="outline compact" id="pause"><b id="pauseIcon" data-icon="pause"></b><span id="playText">Pause</span></button>
+        </div>
+        <div class="row field"><label for="speed">GIF-Geschwindigkeit</label><output for="speed" id="speedValue">1,0×</output></div>
+        <div class="row slider"><b data-icon="slow"></b><input type="range" min="25" max="300" step="5" value="100" id="speed"><b data-icon="fast"></b></div>
+      </section>
+      <section class="card memory" id="memory">
+        <div class="row heading"><b data-icon="disk"></b><h2 id="storage">Speicher</h2><span id="free"></span></div>
+        <div class="gauge"><div id="usage"></div><div id="incoming"></div></div>
+        <div class="row details"><span id="used">Flash</span><span id="pending"></span></div>
+      </section>
+    </aside>
+  </main>
+  <footer class="wrap row"><span id="address">CYD-Display</span><span>ESP32-2432S028R</span></footer>
+  <dialog id="settings">
+    <div class="row heading"><h2>Netzwerk & Gerät</h2><button class="plain" aria-label="Schließen" id="close"><b data-icon="close"></b></button></div>
+    <div class="row field"><strong>CYD-Display</strong><span id="ap">192.168.4.1</span></div>
+    <p>Der eigene Access Point bleibt aktiv. Für den Zugriff im Heimnetz gilt dasselbe Passwort wie für CYD-Display.</p>
+    <div class="row field"><strong>Heimnetz</strong><span id="station"></span></div>
+    <form id="wifi">
+      <label>WLAN-Name (2,4 GHz)<input id="ssid" maxlength="32" required autocomplete="off"></label>
+      <label>WLAN-Passwort<input type="password" id="key" minlength="8" maxlength="63" required autocomplete="new-password"></label>
+      <p>Nur in einem vertrauenswürdigen Netz einrichten. Die Verbindung nutzt HTTP.</p>
+      <button class="primary">Verbinden</button>
+      <button class="outline" type="button" id="forget">Heimnetz entfernen</button>
+    </form>
+    <p class="feedback" id="wifiFeedback" role="status"></p>
+    <div class="row field"><span>Displayfarben invertieren</span><button id="invert" class="switch" role="switch" aria-label="Farben invertieren" aria-checked="false"></button></div>
+  </dialog>
+  <dialog id="login">
+    <form id="auth">
+      <h2>CYD entsperren</h2>
+      <p>Gib das Passwort des Access Points CYD-Display ein.</p>
+      <label>Gerätepasswort<input id="access" type="password" autocomplete="current-password" maxlength="63" required></label>
+      <p class="feedback" id="authMessage"></p>
+      <button class="primary">Anmelden</button>
+    </form>
+  </dialog>
+</body>
+</html>

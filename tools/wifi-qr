@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -eu
+cd "$(dirname "$0")/.."
+umask 077
+read -r pass < .secrets/ap-password.txt
+printf 'WIFI:T:WPA;S:CYD-Display;P:%s;;' "$pass" | qrencode -s 10 -m 4 -o .secrets/wifi.png

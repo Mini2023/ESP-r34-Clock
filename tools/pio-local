@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Keep the framework and toolchain separate from the user's PlatformIO home.
+set -e
+cd "$(dirname "$0")/.."
+export PLATFORMIO_CORE_DIR="$PWD/.pio-core"
+export PLATFORMIO_SETTING_ENABLE_TELEMETRY=no
+exec platformio "$@"

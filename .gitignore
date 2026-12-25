@@ -1,0 +1,13 @@
+.pio/
+.pio-core/
+.vscode/
+backups/
+.secrets/
+__pycache__/
+node_modules/
+.test-output/
+
+# Local device records and installation-specific notes
+/docs/*.log
+/docs/*.png
+/README.local.md
