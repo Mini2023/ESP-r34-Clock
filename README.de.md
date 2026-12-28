@@ -2,6 +2,11 @@
 <p align="center"><strong>Eine animierte Pixeluhr für den ESP32 mit Touchscreen</strong></p>
 <p align="center"><a href="README.md">English</a> · <strong>Deutsch</strong></p>
 
+> [!TIP]
+> **[Im Browser flashen (ohne Installation) →](https://mini2023.github.io/ESP-r34-Clock/)**
+>
+> Verbinde das CYD per USB-Datenkabel und öffne die Seite am Computer in Chrome oder Edge. **Beim Update** lässt du **Erase device** deaktiviert, damit Einstellungen und Medien erhalten bleiben.
+
 ![Die zehn animierten Figuren halten die Ziffern 0 bis 9 auf ihren Schildern](docs/readme/figuren.gif)
 
 Auf dem **Cheap Yellow Display (CYD)** hat jede Ziffer ihre eigene Figur. Um **16:56 Uhr** blinzeln die beiden Sechsen gleichzeitig. Eine Minute später macht die Figur ganz rechts Platz für die Sieben.
@@ -21,6 +26,8 @@ Auf dem **Cheap Yellow Display (CYD)** hat jede Ziffer ihre eigene Figur. Um **1
 **Wische nach links oder rechts**, um die Modi der Reihe nach zu wechseln. Das CYD merkt sich den letzten Modus auch nach einem Neustart.
 
 **Wische nach unten** für die Schnellwahl. Im Medienmodus blätterst du damit durch die Dateien. Die Schnellwahl erreichst du in jedem Modus über das Menü. Tippe dazu auf den Hintergrund und dann auf den Modusnamen mit dem Kachelsymbol.
+
+Das CYD startet auf Englisch. Tippe am Touchscreen auf **Display → Language** oder wähle in CYD Studio unter **Display → Language** die Option **DE**. Über **Display → Sprache** wechselst du zurück zu **EN**. Das Gerät speichert die Auswahl für beide Oberflächen.
 
 | Modus | Das siehst du | Das brauchst du |
 |---|---|---|
@@ -137,11 +144,21 @@ Home Assistant liest alle 15 Sekunden Displayzustand, Helligkeit, Modus, Timer u
 
 ## Schnellstart
 
-Du brauchst ein **ESP32-2432S028R** mit ILI9341-Display, XPT2046-Touchcontroller und 4 MiB Flash, ein USB-Datenkabel und PlatformIO Core. Prüfe bei anderen CYD-Varianten zuerst den [Displaytreiber und die Pinbelegung](docs/handbuch.md#hardware).
+### Unterstützte Boards und Voraussetzungen
 
-**Update einer bestehenden Installation** · Führe im bisherigen Projektordner `git pull --ff-only` und dann `tools/pio-local run -e cyd` aus. So bleibt die lokale Passwortdatei erhalten. Falls du eine Gerätekennung nutzt, verwende sie beim Bauen und Hochladen erneut. Fahre mit Schritt 2 fort.
+- **ESP32-2432S028R** (Cheap Yellow Display) mit ILI9341-Display, XPT2046-Touchcontroller und 4 MiB Flash. Prüfe bei anderen CYD-Varianten zuerst den [Displaytreiber und die Pinbelegung](docs/handbuch.md#hardware).
+- USB-Datenkabel und Chrome oder Edge mit Web Serial am Computer. Eine microSD-Karte ist optional.
 
-### 1. Projekt holen und bauen
+Beende den seriellen Monitor und den USB-Helfer. [Sichere den bisherigen Flash](docs/handbuch.md#vor-dem-überschreiben-sichern). Öffne den **[Web-Flasher](https://mini2023.github.io/ESP-r34-Clock/)**, klicke auf **Install ESP-r34-Clock**, wähle den seriellen Anschluss des CYD und bestätige. Nach dem Neustart kannst du [CYD Studio öffnen](#cyd-studio-öffnen).
+
+> [!WARNING]
+> **Nie `uploadfs` ausführen.** CYD Studio ist bereits eingebettet. Ein Dateisystem-Upload überschreibt die internen Medien. Lass **Erase device** beim Update deaktiviert. Die zusammengeführte Binärdatei für `0x0` ist nur für Neuinstallationen gedacht und überschreibt gespeicherte Einstellungen.
+
+Beim Wechsel von einer Firmware mit eingebettetem Passwort erzeugt das CYD ein neues Gerätepasswort, falls noch keines gespeichert ist. Ist das Heimnetz bereits eingerichtet, melde dich mit dem [QR-Einmalcode](#dashboard) an.
+
+### Aus dem Quellcode mit PlatformIO bauen
+
+Für die Entwicklung brauchst du PlatformIO Core. In einem vorhandenen Projektordner führst du vor dem Upload `git pull --ff-only` und `tools/pio-local run -e cyd` aus. Für eine neue Arbeitskopie verwendest du die folgenden Befehle.
 
 ```bash
 git clone https://github.com/Mini2023/ESP-r34-Clock.git
@@ -150,21 +167,17 @@ tools/pio-local device list
 tools/pio-local run -e cyd
 ```
 
-Der erste Build speichert das Passwort für das Geräte-WLAN in `.secrets/ap-password.txt` und bettet es in die Firmware ein. Halte beides privat. Für [mehrere Geräte](docs/handbuch.md#mehrere-geräte-vorbereiten) stellst du dem Build- und dem Upload-Befehl jeweils dieselbe Gerätekennung voran, zum Beispiel `CYD_UNIT=tisch01`.
+Der Standard-Build funktioniert ohne `.secrets/`. Du kannst dieselbe Firmware auf [mehrere Geräte](docs/handbuch.md#mehrere-geräte-vorbereiten) flashen. Jedes CYD erzeugt beim ersten Start ein zufälliges zwölfstelliges WLAN-Passwort und speichert es dauerhaft im NVS. Für öffentliche Builds lässt du `CYD_UNIT` ungesetzt. Bei privaten Builds mit Kennung kann ein vorhandener Geräteschlüssel eingebettet sein.
 
-### 2. Firmware installieren
-
-Beende den seriellen Monitor und den USB-Helfer. [Sichere den bisherigen Flash](docs/handbuch.md#vor-dem-überschreiben-sichern) vor dem Überschreiben. Bewahre Sicherungen privat auf. Sie können WLAN-Zugangsdaten, Spotify-Tokens und eigene Medien enthalten. Das Linux-Beispiel nutzt `/dev/ttyUSB0`. Passe bei Bedarf den Port in [platformio.ini](platformio.ini) an.
+Bewahre Sicherungen privat auf. Sie können WLAN-Zugangsdaten, Spotify-Tokens und eigene Medien enthalten. Das Linux-Beispiel nutzt `/dev/ttyUSB0`. Passe bei Bedarf den Port in [platformio.ini](platformio.ini) an. Lade die Firmware dann mit folgendem Befehl hoch.
 
 ```bash
 tools/pio-local run -e cyd -t upload
 ```
 
-Das Dashboard ist bereits eingebettet. **Kein `uploadfs` ausführen**, da es das gespeicherte Medium im internen Flash überschreiben würde.
+### CYD Studio öffnen
 
-### 3. CYD Studio öffnen
-
-1. Tippe auf das Display und dann auf **QR → WLAN-Code**. Scanne den Code mit dem Handy und bleibe auch bei der Meldung „Kein Internet“ mit **CYD-Display** verbunden. Halte diesen QR-Code privat.
+1. Tippe auf das Display und dann auf **QR → Wi-Fi code** (auf Deutsch **QR → WLAN-Code**). Scanne den Code oder gib das daneben oder darunter angezeigte Passwort für **CYD-Display** ein. Bleibe auch bei „Kein Internet“ verbunden. Halte Code und Passwort privat. Beide sind jeweils 45 Sekunden und nur ohne gespeichertes Heimnetz sichtbar.
 2. Tippe auf **Dashboard** und scanne den zweiten Code oder öffne [http://192.168.4.1/](http://192.168.4.1/). Fehlt die Uhrzeit, übernimmt das CYD die Zeit des Browsers.
 3. Für die Online-Funktionen speicherst du unter **Netzwerk → WLAN einrichten** ein passwortgeschütztes 2,4-GHz-WLAN. Wechsle am Handy zurück in dieses Netz und [melde dich per QR-Code an](#dashboard).
 

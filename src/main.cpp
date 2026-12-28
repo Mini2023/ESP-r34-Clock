@@ -1,6 +1,5 @@
 #include "device.h"
 #include "modes.h"
-#include "access.h"
 #include <esp_wifi.h>
 #include <mdns.h>
 #ifdef CYD_SELFTEST
@@ -98,7 +97,7 @@ void setup() {
     WiFi.setHostname(dashboard::Host);
     // Keep the native DHCP server and its lease range on the default AP network.
     IPAddress ap(192, 168, 4, 1);
-    bool ready = WiFi.softAP(ApName, AccessKey, 6, false, 4);
+    bool ready = WiFi.softAP(ApName, device.apPassword, 6, false, 4);
     if (ready && WiFi.softAPIP() != ap) ready = WiFi.softAPConfig(ap, ap, IPAddress(255, 255, 255, 0));
     esp_wifi_set_bandwidth(WIFI_IF_AP, WIFI_BW_HT20);
     WiFi.setSleep(false);

@@ -4,7 +4,6 @@
 #include "spotify.h"
 #include "launcher.h"
 #include <qrcode.h>
-#include "access.h"
 
 namespace touch {
 namespace {
@@ -55,19 +54,19 @@ NumericInput entry;
 const char* title(modes::Mode mode) {
     switch (mode) {
     case modes::Timer:
-        return "Pomodoro";
+        return ui::timer;
     case modes::Weather:
-        return "Wetter";
+        return ui::weather();
     case modes::Counter:
-        return "Live-Counter";
+        return ui::live();
     case modes::Spotify:
-        return "Spotify";
+        return ui::spotify;
     case modes::Usb:
-        return "USB  /  Ansicht";
+        return ui::usb();
     case modes::Media:
-        return "Medien";
+        return ui::media();
     default:
-        return "Pixeluhr";
+        return ui::pixel();
     }
 }
 
@@ -117,51 +116,66 @@ void drawNetwork(TFT_eSPI& lcd, const Layout& l, const Colors& c) {
     const char* name = home && device.mdns && !byIP ? dashboard::Local : ip.c_str();
     int x = wide ? 80 : 120, y = wide ? 114 : 127;
     lcd.fillRect(x - 74, y - 74, 148, 148, TFT_WHITE);
-    if (active || !home) {
-        char url[112];
-        if (wifi) {
-            const char* key = AccessKey;
 #ifdef CYD_FACE_TEST
-            // The serial fixture always uses a dummy even for a blank device.
-            key = "CYD-test-1234";
+    // Neither the QR nor the text in a serial capture may reveal a real password.
+    const char* key = "CYD-test-1234";
+#else
+    const char* key = device.apPassword;
 #endif
-            snprintf(url, sizeof url, "WIFI:T:WPA;S:%s;P:%s;;", ApName, key);
+    if (active || !home) {
+        char url[168];
+        if (wifi) {
+            // A stored custom WPA key may contain QR field separators.
+            char* out = url + snprintf(url, sizeof url, "WIFI:T:WPA;S:%s;P:", ApName);
+            for (const char* p = key; *p; ++p) {
+                if (strchr("\\;,:\"", *p)) *out++ = '\\';
+                *out++ = *p;
+            }
+            strcpy(out, ";;");
         } else
             snprintf(url, sizeof url, "http://%s/%s%s", name, active ? "#" : "",
                      active ? pair.pin : "");
-        esp_qrcode_config_t cfg = {drawCode, wifi ? 6 : 3, ESP_QRCODE_ECC_MED};
+        esp_qrcode_config_t cfg = {drawCode, wifi ? 9 : 3, ESP_QRCODE_ECC_MED};
         qrDisplay = &lcd;
         auto result = esp_qrcode_generate(&cfg, url);
         qrDisplay = nullptr;
         if (result != ESP_OK) {
             lcd.setTextColor(Ink);
-            lcd.drawCentreString("Manuell verbinden", x, y - 8, 2);
+            lcd.drawCentreString(ui::manual(), x, y - 8, 2);
         }
     } else {
         lcd.setTextColor(Ink);
         star(lcd, x, y - 18, c.accent);
-        lcd.drawCentreString(pair.linked ? "Verbunden" : "Code abgelaufen", x, y + 5, 2);
+        lcd.drawCentreString(pair.linked ? ui::connected() : ui::expired(), x, y + 5, 2);
     }
     lcd.setTextColor(c.text);
     int col = wide ? 236 : 120;
     lcd.drawCentreString(home && device.mdns ? dashboard::Local : ApName, col, wide ? 51 : 202, 2);
-    lcd.drawCentreString(wifi ? "1. WLAN verbinden" : ip.c_str(), col, wide ? 73 : 220, 2);
     if (wifi) {
-        if (wide) {
-            lcd.drawCentreString("Code scannen", col, 104, 2);
-            lcd.drawCentreString("Dann Dashboard", col, 130, 2);
-            lcd.drawCentreString("antippen", col, 146, 2);
-        } else
-            lcd.drawCentreString("Dann Dashboard antippen", col, 236, 2);
+        if (wide) lcd.drawCentreString(ui::password(), col, 76, 2);
+        // Keep the 148 px QR quiet zone clear. Long private keys wrap in
+        // fixed-width rows above the bottom buttons in either rotation.
+        if (!strchr(key, '`') && lcd.textWidth(key, 2) <= (wide ? 148 : 228)) {
+            lcd.drawCentreString(key, col, wide ? 96 : 220, 2);
+        } else {
+            const int columns = wide ? 23 : 36;
+            char line[37];
+            for (int i = 0; i * columns < int(strlen(key)); ++i) {
+                snprintf(line, sizeof line, "%.*s", columns, key + i * columns);
+                lcd.drawCentreString(line, col, (wide ? 98 : 219) + i * 9, 1);
+            }
+        }
+        lcd.drawCentreString(ui::then(), col, wide ? 144 : 237, 2);
         return;
     }
+    lcd.drawCentreString(ip.c_str(), col, wide ? 73 : 220, 2);
     if (active) {
-        if (wide) lcd.drawCentreString("Einmalcode  /  2 min", col, 107, 2);
+        if (wide) lcd.drawCentreString(ui::pin(), col, 107, 2);
         lcd.drawCentreString(pair.pin, wide ? col : 120, wide ? 132 : 235, wide ? 4 : 2);
     } else if (!home && wide) {
-        lcd.drawCentreString(canJoin() ? "1. WLAN-Code unten" : "Geraete-WLAN", col, 109, 2);
-        lcd.drawCentreString(canJoin() ? "2. Diesen Code" : "verbinden", col, 132, 2);
-        if (canJoin()) lcd.drawCentreString("scannen", col, 148, 2);
+        lcd.drawCentreString(canJoin() ? ui::first() : ui::ap(), col, 109, 2);
+        lcd.drawCentreString(canJoin() ? ui::second() : ui::connect(), col, 132, 2);
+        if (canJoin()) lcd.drawCentreString(ui::scan(), col, 148, 2);
     }
 }
 
@@ -175,8 +189,8 @@ void draw(TFT_eSPI& lcd, bool full) {
     Layout l(lcd.width(), lcd.height(), modes::active(), page);
     if (full) lcd.fillScreen(c.bg);
     if (calibrating) {
-        center(lcd, l.h / 2 - 19, "Touch kalibrieren", c.text, 4);
-        center(lcd, l.h / 2 + 13, "Auf das Kreuz tippen", c.text);
+        center(lcd, l.h / 2 - 19, ui::calibrate(), c.text, 4);
+        center(lcd, l.h / 2 + 13, ui::cross(), c.text);
         bool low = calibrating == 1;
         int x = (rotation < 2) == low ? l.w / 10 : 9 * l.w / 10;
         int y = ((rotation == 0 || rotation == 3) == low) ? l.h / 10 : 9 * l.h / 10;
@@ -191,7 +205,7 @@ void draw(TFT_eSPI& lcd, bool full) {
     if (page == Main) {
         board(lcd, 6, 4, 36, l.top - 10, TFT_WHITE);
         lcd.setTextColor(Ink);
-        lcd.drawCentreString("QR", 24, mid - 8, 2);
+        lcd.drawCentreString(ui::qr, 24, mid - 8, 2);
     } else {
         board(lcd, 8, 4, 34, l.top - 10, TFT_WHITE);
         for (int i = 0; i < 8; i++) {
@@ -201,12 +215,12 @@ void draw(TFT_eSPI& lcd, bool full) {
     }
     if (page == Keypad) {
         if (entry.field == PickMedia)
-            snprintf(line, sizeof line, "Nr.  %s  /  %u", entry.digits, lib.count);
+            snprintf(line, sizeof line, ui::item(), entry.digits, lib.count);
         else if (entry.field == City)
-            snprintf(line, sizeof line, "PLZ   %-5s", entry.digits);
+            snprintf(line, sizeof line, ui::postal(), entry.digits);
         else
-            snprintf(line, sizeof line, "%s   %s min", entry.field == SetFocus ? "Fokus" : "Pause",
-                     entry.digits);
+            snprintf(line, sizeof line, "%s   %s min",
+                     entry.field == SetFocus ? ui::focus() : ui::rest(), entry.digits);
     }
     if (page == Main) {
         board(lcd, 51, 4, l.w - 104, l.top - 10, c.accent);
@@ -215,19 +229,19 @@ void draw(TFT_eSPI& lcd, bool full) {
         lcd.setTextColor(TFT_WHITE);
         const char* label = title(l.mode);
         if (l.mode == modes::Media && lib.count) {
-            snprintf(line, sizeof line, "Medien  %u/%u", lib.ordinal(), lib.count);
+            snprintf(line, sizeof line, ui::mediaCount(), lib.ordinal(), lib.count);
             if (lcd.textWidth(line, 2) < l.w - 138) label = line;
         }
-        lcd.drawCentreString(failed ? "Fehler" : label, l.w / 2 + 8, mid - 8, 2);
+        lcd.drawCentreString(failed ? ui::error() : label, l.w / 2 + 8, mid - 8, 2);
     } else {
         lcd.setTextColor(c.text);
-        lcd.drawString(failed             ? "Fehler"
+        lcd.drawString(failed             ? ui::error()
                        : page == Keypad   ? line
-                       : page == Look     ? "Design & Figuren"
-                       : page == Grid     ? "Schnellwahl"
-                       : page == Schedule ? "Abendlicht"
-                       : page == Connect  ? (device.homeIP ? "Heimnetz" : "CYD-Display")
-                                          : "Display",
+                       : page == Look     ? ui::look()
+                       : page == Grid     ? ui::grid()
+                       : page == Schedule ? ui::night()
+                       : page == Connect  ? (device.homeIP ? ui::home() : ApName)
+                                          : ui::display,
                        52, mid - 8, 2);
     }
     board(lcd, l.w - 44, 4, 36, l.top - 10, TFT_WHITE);
@@ -263,14 +277,15 @@ void draw(TFT_eSPI& lcd, bool full) {
     };
     if (page == Grid) return launcher(lcd, l, c);
     if (page == Schedule) {
-        button(0, 0, 2, editNight.enabled ? "Aktiv" : "Aktivieren", editNight.enabled);
-        button(0, 1, 2, editNight.valid() ? "Speichern" : "Zeit pruefen", editNight.valid());
+        button(0, 0, 2, editNight.enabled ? ui::active() : ui::enable(), editNight.enabled);
+        button(0, 1, 2, editNight.valid() ? ui::save() : ui::checkTime(), editNight.valid());
         for (int j = 0; j < 2; j++) {
             unsigned slot = j ? editNight.end : editNight.start;
-            snprintf(line, sizeof line, "%s   %02u:%02u", j ? "Bis" : "Ab", slot / 4, slot % 4 * 15);
+            snprintf(line, sizeof line, "%s   %02u:%02u", j ? ui::to() : ui::from(), slot / 4,
+                     slot % 4 * 15);
             adjust(j + 1, line, false);
         }
-        snprintf(line, sizeof line, "Limit   %u %%", editNight.level);
+        snprintf(line, sizeof line, ui::limit, editNight.level);
         adjust(3, line, false);
         return;
     }
@@ -279,36 +294,37 @@ void draw(TFT_eSPI& lcd, bool full) {
             snprintf(line, sizeof line, "%d", i);
             button((i - 1) / 3, (i - 1) % 3, 3, line, false);
         }
-        button(3, 0, 3, "Loeschen", false);
+        button(3, 0, 3, ui::erase(), false);
         button(3, 1, 3, "0", false);
-        button(3, 2, 3, "OK", entry.valid(lib.count));
+        button(3, 2, 3, ui::ok, entry.valid(lib.count));
         return;
     }
     if (page == Connect) {
         drawNetwork(lcd, l, c);
         if (canJoin())
-            button(3, 0, 2, joining ? "Dashboard" : "WLAN-Code", true);
+            button(3, 0, 2, joining ? ui::dashboard : ui::wifiCode(), true);
         else if (device.homeIP && device.mdns)
-            button(3, 0, 2, byIP ? "QR mit Name" : "QR mit IP", false);
+            button(3, 0, 2, byIP ? ui::qrName() : ui::qrIp(), false);
         else
-            button(3, 0, 2, "Zurueck", false);
-        button(3, 1, 2, device.homeIP ? "Neuer Code" : "Schliessen", !canJoin());
+            button(3, 0, 2, ui::back(), false);
+        button(3, 1, 2, device.homeIP ? ui::newCode() : ui::close(), !canJoin());
         return;
     }
     if (page == Panel) {
-        snprintf(line, sizeof line, "Licht  %u %%", s.brightness);
+        snprintf(line, sizeof line, ui::light(), s.brightness);
         adjust(0, line, false);
-        snprintf(line, sizeof line, "Drehung  %d", s.rotation * 90);
+        snprintf(line, sizeof line, ui::rotation(), s.rotation * 90);
         adjust(1, line, true);
-        button(2, 0, 2, "Invertieren", s.invert);
-        button(2, 1, 2, "Abendlicht", state.night.enabled);
-        button(3, 0, 1, "Netzwerk & QR-Code", false);
+        button(2, 0, 2, ui::invert(), s.invert);
+        button(2, 1, 2, ui::night(), state.night.enabled);
+        button(3, 0, 2, ui::network(), false);
+        button(3, 1, 2, ui::lang(), false);
         return;
     }
     if (page == Look) {
         modes::previewCast(lcd, l.top, 2 * l.step - 6);
         adjust(2, modes::styleName(state.style), true);
-        snprintf(line, sizeof line, "%s%s", state.pack == modes::Auto ? "Auto / " : "",
+        snprintf(line, sizeof line, "%s%s", state.pack == modes::Auto ? ui::autoCast : "",
                  modes::castName(modes::resolved(state.pack, state.style)));
         adjust(3, line, true);
         return;
@@ -316,62 +332,61 @@ void draw(TFT_eSPI& lcd, bool full) {
     switch (l.mode) {
     case modes::Timer:
         button(0, 0, 2, t.label(), true);
-        button(0, 1, 2, "Reset", false);
-        snprintf(line, sizeof line, "Fokus  %u min", t.minutes[0]);
+        button(0, 1, 2, ui::reset, false);
+        snprintf(line, sizeof line, ui::focusTime(), t.minutes[0]);
         adjust(1, line, false);
-        snprintf(line, sizeof line, "Pause  %u min", t.minutes[1]);
+        snprintf(line, sizeof line, ui::restTime(), t.minutes[1]);
         adjust(2, line, false);
         break;
     case modes::Media:
         if (lib.count > 1) {
-            button(0, 0, 3, "< Zurueck", false);
-            button(0, 2, 3, "Vor >", false);
+            button(0, 0, 3, ui::prev(), false);
+            button(0, 2, 3, ui::next(), false);
         }
-        button(0, lib.count > 1 ? 1 : 0, lib.count > 1 ? 3 : 1, s.paused ? "Weiter" : "Pause", true);
-        snprintf(line, sizeof line, "Tempo  %u,%02ux", s.speed / 100, s.speed % 100);
+        button(0, lib.count > 1 ? 1 : 0, lib.count > 1 ? 3 : 1, s.paused ? ui::resume() : ui::hold,
+               true);
+        snprintf(line, sizeof line, ui::speed(), s.speed / 100, s.speed % 100);
         adjust(1, line, false);
         if (lib.count > 1) {
-            snprintf(line, sizeof line, "Auto  %u s", lib.cycle);
-            button(2, 0, 2, lib.cycle ? line : "Auto aus", lib.cycle);
-            button(2, 1, 2, "Nr. waehlen", false);
+            snprintf(line, sizeof line, ui::autoTime, lib.cycle);
+            button(2, 0, 2, lib.cycle ? line : ui::autoOff(), lib.cycle);
+            button(2, 1, 2, ui::pick(), false);
         } else
-            center(lcd, l.y(2) + (l.step - 24) / 2,
-                   device.sd ? "Weitere GIFs im Dashboard" : "Keine SD-Karte", c.text);
+            center(lcd, l.y(2) + (l.step - 24) / 2, device.sd ? ui::more() : ui::noCard(), c.text);
         break;
     case modes::Weather:
-        button(0, 0, 1, "Wetter aktualisieren", true);
-        button(1, 0, 1, "Ort per PLZ  /  DE", false);
-        button(2, 0, 1, state.fahrenheit ? "Grad Fahrenheit" : "Grad Celsius", false);
+        button(0, 0, 1, ui::refresh(), true);
+        button(1, 0, 1, ui::location(), false);
+        button(2, 0, 1, state.fahrenheit ? ui::fahrenheit() : ui::celsius(), false);
         break;
     case modes::Pixel:
-        button(0, 0, 1, o.twelve ? "12 Stunden" : "24 Stunden", true);
-        button(1, 0, 1, o.utc ? "Zeitzone  /  UTC" : "Zeitzone  /  Berlin", false);
-        button(2, 0, 2, "Sekunden", o.seconds);
-        button(2, 1, 2, "Datum", state.date);
+        button(0, 0, 1, o.twelve ? ui::h12() : ui::h24(), true);
+        button(1, 0, 1, o.utc ? ui::utc() : ui::berlin(), false);
+        button(2, 0, 2, ui::seconds(), o.seconds);
+        button(2, 1, 2, ui::date(), state.date);
         break;
     case modes::Counter:
-        button(0, 0, 1, "Neu laden", true);
-        button(1, 0, 1, state.showStamp ? "Zeitstempel an" : "Zeitstempel aus", state.showStamp);
+        button(0, 0, 1, ui::reload(), true);
+        button(1, 0, 1, state.showStamp ? ui::stampOn() : ui::stampOff(), state.showStamp);
         if (state.counter.source == desk::Bitcoin)
-            button(2, 0, 1, state.counter.target[0] == 'E' ? "Bitcoin  /  EUR" : "Bitcoin  /  USD",
-                   false);
+            button(2, 0, 1, state.counter.target[0] == 'E' ? ui::btcEur : ui::btcUsd, false);
         else
-            center(lcd, l.y(2) + (l.step - 24) / 2, "Quelle im Dashboard", c.text);
+            center(lcd, l.y(2) + (l.step - 24) / 2, ui::source(), c.text);
         break;
     case modes::Spotify:
-        button(0, 0, 1, spotify::player.cover ? "Cover an" : "Cover aus", spotify::player.cover);
-        center(lcd, l.y(1) + (l.step - 20) / 2, "Zurueck, Play und Weiter", c.text);
-        center(lcd, l.y(2) + (l.step - 20) / 2, "direkt im Vollbild", c.text);
+        button(0, 0, 1, spotify::player.cover ? ui::coverOn() : ui::coverOff(), spotify::player.cover);
+        center(lcd, l.y(1) + (l.step - 20) / 2, ui::controls(), c.text);
+        center(lcd, l.y(2) + (l.step - 20) / 2, ui::fullScreen(), c.text);
         break;
     case modes::Usb:
-        button(0, 0, 1, "CPU + GPU", state.metric == 0);
-        button(1, 0, 1, "RAM im Fokus", state.metric == 1);
-        button(2, 0, 1, "Wechsel alle 5 s", state.metric == 2);
+        button(0, 0, 1, ui::cpuGpu, state.metric == 0);
+        button(1, 0, 1, ui::ram(), state.metric == 1);
+        button(2, 0, 1, ui::alternate(), state.metric == 2);
         break;
     }
-    button(3, 0, 3, "Design", false);
-    button(3, 1, 3, "Display", false);
-    button(3, 2, 3, "Aus", false);
+    button(3, 0, 3, ui::design(), false);
+    button(3, 1, 3, ui::display, false);
+    button(3, 2, 3, ui::off(), false);
 }
 
 void close() {
@@ -445,6 +460,9 @@ void act(Action a) {
         return;
     case Close:
         close();
+        return;
+    case Language:
+        failed = modes::configure(ui::german() ? "lang=en" : "lang=de") != 200;
         return;
     case OpenNetwork:
         page = Connect;

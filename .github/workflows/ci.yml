@@ -1,0 +1,67 @@
+name: CI
+
+"on":
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build
+        with:
+          tag: v0.0.0-ci
+
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libcjson-dev zlib1g-dev imagemagick fonts-dejavu-core
+          python -m pip install PyYAML Jinja2
+          npm install --prefix .test-output --no-save --ignore-scripts playwright@1.56.1
+          echo "NODE_PATH=$PWD/.test-output/node_modules" >> "$GITHUB_ENV"
+          echo "CHROMIUM=$(command -v google-chrome)" >> "$GITHUB_ENV"
+
+      - name: Test build credentials, Home Assistant and USB stats
+        run: |
+          python tests/units.py
+          python tests/home_assistant.py
+          python tests/usb_stats.py
+
+      - name: Test the flasher and CYD Studio, then export decoder fixtures
+        run: |
+          # Ubuntu ships ImageMagick 6 with the older convert command.
+          if ! command -v magick >/dev/null; then
+            magick() { convert "$@"; }
+            export -f magick
+          fi
+          bash tests/fixtures.sh
+          node tests/flasher.cjs
+          node tests/browser.cjs
+
+      - name: Run native suites
+        run: |
+          flags=(-std=c++17 -Wall -Wextra -Werror -I.pio/build/cyd/generated -I/usr/include/cjson)
+          for test in rhythm dashboard signs touch; do
+            g++ "${flags[@]}" "tests/$test.cpp" -lz -o ".test-output/$test"
+            if [[ "$test" == signs ]]; then
+              .test-output/signs > .test-output/signs.raw
+            else
+              ".test-output/$test"
+            fi
+          done
+          g++ "${flags[@]}" tests/modes.cpp src/weather_data.cpp -lcjson -o .test-output/modes
+          g++ "${flags[@]}" tests/desk.cpp src/desk.cpp -lcjson -o .test-output/desk
+          g++ "${flags[@]}" tests/spotify.cpp src/spotify_data.cpp -lcjson -o .test-output/spotify
+          .test-output/modes
+          .test-output/desk
+          .test-output/spotify
+          g++ -std=c++17 -Wall -Wextra -O1 -g -fsanitize=address,undefined \
+            tests/decoder.cpp -lz -pthread -o .test-output/decoder
+          .test-output/decoder .test-output/*.cyd

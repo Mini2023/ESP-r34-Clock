@@ -1,6 +1,11 @@
 #!/usr/bin/env bash
+# Optional offline copy. Enter the password shown on the device's Wi-Fi code screen.
 set -eu
 cd "$(dirname "$0")/.."
 umask 077
-read -r pass < .secrets/ap-password.txt
+read -rs -p 'CYD-Display password: ' pass
+printf '\n' >&2
+[[ ${#pass} -ge 8 && ${#pass} -le 63 ]] || exit 1
+mkdir -p .secrets
+pass=$(printf '%s' "$pass" | sed 's/[\\;,:"]/\\&/g')
 printf 'WIFI:T:WPA;S:CYD-Display;P:%s;;' "$pass" | qrencode -s 10 -m 4 -o .secrets/wifi.png

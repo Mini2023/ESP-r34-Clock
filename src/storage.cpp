@@ -1,10 +1,60 @@
 #include "device.h"
 #include "desk.h"
+#include "i18n.h"
+#include "unit.h"
+#include <bootloader_random.h>
 #include <esp_crc.h>
+#include <esp_littlefs.h>
+#include <esp_random.h>
+#include <esp_spi_flash.h>
+#include <algorithm>
 #include <SD.h>
 #include <sys/stat.h>
 
 namespace {
+void initPassword() {
+    auto& key = device.apPassword;
+    auto& prefs = device.nvs;
+    if (prefs.isKey("apPassword") && prefs.getString("apPassword", key, sizeof key) && strlen(key) >= 8)
+        return;
+    if (InitialKey[0]) {
+        strcpy(key, InitialKey);
+    } else {
+        // Wi-Fi is still off. Enable the hardware entropy source just for this draw.
+        constexpr char alphabet[] = "23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ";
+        bootloader_random_enable();
+        for (int i = 0; i < 12; ++i)
+            key[i] = alphabet[esp_random() % (sizeof alphabet - 1)];
+        bootloader_random_disable();
+        key[12] = 0;
+    }
+    if (prefs.putString("apPassword", key) != strlen(key))
+        Serial.println("[NVS] temporary AP password for this boot");
+}
+
+bool mountFlash(bool first) {
+    auto part =
+        esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_SPIFFS, "spiffs");
+    if (!part || part->address != 0x150000 || part->size != 0x2a0000) return false;
+    // Both LittleFS superblocks start in the first two sectors. On a blank
+    // board format before mounting, avoiding a spurious corruption report.
+    // Never use format-on-failure on an installed clock.
+    uint8_t block[512];
+    bool blank = true;
+    for (size_t offset = 0; offset < part->size; offset += sizeof block) {
+        if (esp_partition_read(part, offset, block, sizeof block) != ESP_OK) return false;
+        if (blank)
+            blank = std::all_of(block, block + sizeof block, [](uint8_t b) { return b == 0xff; });
+        if (blank) continue;
+        // Preserve recognizable LittleFS even if NVS alone was erased.
+        if (!first || memmem(block, sizeof block, "littlefs", 8)) return LittleFS.begin(false);
+        // A different firmware may have left non-erased data. Try mounting
+        // before allowing initialisation on this first installation only.
+        if (offset + sizeof block >= 2 * SPI_FLASH_SEC_SIZE) return LittleFS.begin(true);
+    }
+    return esp_littlefs_format("spiffs") == ESP_OK && LittleFS.begin(false);
+}
+
 String cardPath(unsigned slot) {
     if (!slot) return SdCurrent;
     char path[32];
@@ -147,10 +197,16 @@ bool inspect(fs::FS& fs, const char* path, media::Info& info) {
 }
 
 void initStorage() {
-    if (!device.nvs.begin("cydmedia", false)) {
-        Serial.println("[NVS] open failed");
-        return;
-    }
+    // Arduino-ESP32 initialises the default NVS partition before setup().
+    // Opening read/write creates our namespace on a freshly erased board.
+    bool ready = device.nvs.begin("cydmedia", false);
+    if (!ready) Serial.println("[NVS] using volatile defaults");
+    initPassword();
+    char lang[3] = {};
+    if (device.nvs.isKey("lang") && device.nvs.getString("lang", lang, sizeof lang))
+        ui::german() = !strcmp(lang, "de");
+    else if (ready)
+        device.nvs.putString("lang", "en");
     Settings saved;
     if (device.nvs.isKey("screen") && device.nvs.getBytesLength("screen") == sizeof saved &&
         device.nvs.getBytes("screen", &saved, sizeof saved) == sizeof saved && saved.valid())
@@ -161,8 +217,8 @@ void initStorage() {
         device.network = net;
 
     // Allow formatting an uninitialised partition only on first installation.
-    bool first = !device.nvs.getBool("formatted", false);
-    if (ESP.getFlashChipSize() == 4194304 && LittleFS.begin(first)) {
+    bool first = ready && !device.nvs.getBool("formatted", false);
+    if (mountFlash(first)) {
         if (first) device.nvs.putBool("formatted", true);
         device.mounted = true;
         if (existsOnFlash(Incoming)) LittleFS.remove(Incoming);
@@ -174,7 +230,7 @@ void initStorage() {
         device.sd = true;
         Serial.printf("[SD] mounted %llu MiB\n", SD.cardSize() >> 20);
     } else
-        Serial.println("[SD] mount failed, using internal flash");
+        Serial.println("[SD] no card mounted");
 }
 
 void restoreMedia() {

@@ -1,4 +1,5 @@
 #pragma once
+#include "i18n.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <time.h>
@@ -24,13 +25,10 @@ inline Cast resolved(Cast pack, PixelStyle style) {
                                                : Original;
 }
 inline const char* styleName(PixelStyle style) {
-    static const char* const names[] = {"Nacht",      "Klassik", "Sakura", "Blau",
-                                        "Polarlicht", "Wolken",  "Weiss",  "Hafen"};
-    return names[style];
+    return ui::styles[style]();
 }
 inline const char* castName(Cast pack) {
-    static const char* const names[] = {"Auto", "Original", "Blau", "Sternengilde", "Campus", "Perle"};
-    return names[pack];
+    return ui::casts[pack]();
 }
 void welcome(TFT_eSPI& lcd, bool full);
 void previewCast(TFT_eSPI& lcd, int top, int height);

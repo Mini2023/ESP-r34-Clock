@@ -21,24 +21,32 @@ def build(project, unit):
         runpy.run_path(str(root / "tools/embed.py"), init_globals={
             "Import": lambda name: None, "env": Build(PROJECT_DIR=str(project))
         })
-    key = project / ".secrets" / (f"unit-{unit}.txt" if unit else "ap-password.txt")
-    assert key.stat().st_mode & 0o077 == 0
-    secret = key.read_text().strip()
     out = project / "build/generated"
-    assert len(secret) == 14 and secret in (out / "access.h").read_text()
-    assert secret.encode() not in (out / "atlas.bin").read_bytes()
-    return secret
+    assert not (out / "access.h").exists()
+    assert "I18n[]" in (out / "assets.h").read_text()
+    return (out / "unit.h").read_text()
 
 with tempfile.TemporaryDirectory() as tmp:
     project = Path(tmp)
     for folder in ("tools", "web", "certs"):
         (project / folder).symlink_to(root / folder, target_is_directory=True)
-    old = build(project, "")
-    key = build(project, "A-01")
-    other = build(project, "A-02")
-    assert len({key, other, old}) == 3
-    assert key == build(project, "A-01")
-    assert old == build(project, "")
+    public = build(project, "")
+    assert 'InitialKey[] = ""' in public
+    assert build(project, "A-01") == public
+    private = project / ".secrets"
+    assert not private.exists()
+    private.mkdir()
+    (private / "ap-password.txt").write_text("ignored-password")
+    (private / "unit-A-01.txt").write_text("private-device")
+    assert "private-device" in build(project, "A-01")
+    assert build(project, "A-02") == build(project, "") == public
+    (private / "unit-A-01.txt").write_text("bad")
+    try:
+        build(project, "A-01")
+    except ValueError as e:
+        assert "password" in str(e)
+    else:
+        raise AssertionError("Invalid unit password accepted")
     for bad in ["../bad", "internal/01", "x"*33, " "]:
         try:
             build(project, bad)
@@ -46,4 +54,4 @@ with tempfile.TemporaryDirectory() as tmp:
             assert "CYD_UNIT" in str(e)
         else:
             raise AssertionError("Invalid unit name accepted")
-print("PASS isolated per-unit credentials and existing build compatibility")
+print("PASS public build without secrets, optional private credentials and unit isolation")

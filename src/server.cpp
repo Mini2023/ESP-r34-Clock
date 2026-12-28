@@ -1,7 +1,6 @@
 #include "device.h"
 #include "mode_state.h"
 #include "spotify.h"
-#include "access.h"
 #include "sessions.h"
 #include "assets.h"
 #include <esp_http_server.h>
@@ -23,6 +22,7 @@ void headers(Req r) {
 esp_err_t fail(Req r, const char* status, const char* text) {
     Serial.printf("[HTTP] %s\n", status);
     httpd_resp_set_status(r, status);
+    httpd_resp_set_hdr(r, "Content-Language", ui::language());
     httpd_resp_set_type(r, "text/plain; charset=utf-8");
     httpd_resp_sendstr(r, text);
     return ESP_FAIL; // discard connection including any unread request body
@@ -86,7 +86,7 @@ Access accessFor(Req r) {
                    ? Access::Automation
                    : Access::Invalid;
     if (direct) return Access::Direct;
-    if (sameHeader(r, "X-CYD-Key", AccessKey)) return Access::Key;
+    if (sameHeader(r, "X-CYD-Key", device.apPassword)) return Access::Key;
     return browser(r) >= 0 ? Access::Browser : Access::Guest;
 }
 
@@ -99,6 +99,7 @@ struct Asset {
 const Asset assets[] = {{"/", "text/html; charset=utf-8", Page, sizeof Page},
                         {"/style.css", "text/css", Css, sizeof Css},
                         {"/app.js", "application/javascript", App, sizeof App},
+                        {"/i18n.js", "application/javascript", I18n, sizeof I18n},
                         {"/actors.js", "application/javascript", Actors, sizeof Actors},
                         {"/atlas.bin", "application/octet-stream", modes::SignTiles, modes::SignBytes},
                         {"/faces.js", "application/javascript", Faces, sizeof Faces},
@@ -163,10 +164,9 @@ esp_err_t status(Req r, Access role) {
             s.rotation, s.invert, device.fault, device.network.ssid[0] != 0,
             WiFi.softAPIP().toString().c_str(),
             WiFi.isConnected() ? WiFi.localIP().toString().c_str() : "", ESP.getFreeHeap(), modesJson);
-        complete = n > 0 && size_t(n) < sizeof transfer &&
-                   spotify::json(data + n, sizeof transfer - n);
+        complete = n > 0 && size_t(n) < sizeof transfer && spotify::json(data + n, sizeof transfer - n);
     }
-    if (!complete) return fail(r, "500 Internal Server Error", "Status zu lang.");
+    if (!complete) return fail(r, "500 Internal Server Error", ui::longStatus());
     httpd_resp_set_type(r, "application/json");
     return httpd_resp_sendstr(r, data);
 }
@@ -198,7 +198,7 @@ esp_err_t spotifyApi(Req r) {
                 snprintf(version, sizeof version, "%u", p.version);
             }
         }
-        if (!pixels) return fail(r, "404 Not Found", "Kein Cover.");
+        if (!pixels) return fail(r, "404 Not Found", ui::noCover());
         httpd_resp_set_hdr(r, "X-CYD-Art", version);
         httpd_resp_set_type(r, "application/octet-stream");
         return httpd_resp_send(r, reinterpret_cast<char*>(pixels.get()), spotify::Pixels * 2);
@@ -206,7 +206,7 @@ esp_err_t spotifyApi(Req r) {
     auto body = reinterpret_cast<char*>(transfer);
     if (!r->content_len || r->content_len > 1100 || !receive(r, transfer, r->content_len) ||
         memchr(body, 0, r->content_len))
-        return fail(r, "400 Bad Request", "Ungültige Eingabe.");
+        return fail(r, "400 Bad Request", ui::badInput());
     body[r->content_len] = 0;
     char reply[512] = "OK";
     bool accepted;
@@ -215,7 +215,7 @@ esp_err_t spotifyApi(Req r) {
         accepted = spotify::setup(body, reply, sizeof reply);
     }
     memset(transfer, 0, r->content_len);
-    if (!accepted) return fail(r, "400 Bad Request", "Eingabe prüfen oder Anmeldung neu starten.");
+    if (!accepted) return fail(r, "400 Bad Request", ui::checkLogin());
     httpd_resp_set_type(r, "text/plain");
     return httpd_resp_sendstr(r, reply);
 }
@@ -224,10 +224,10 @@ esp_err_t account(Req r, Access role) {
     char body[80] = {}, token[33] = {}, setCookie[128];
     if (!r->content_len || r->content_len >= sizeof body ||
         !receive(r, reinterpret_cast<uint8_t*>(body), r->content_len) || strlen(body) != r->content_len)
-        return fail(r, "400 Bad Request", "Ungültige Eingabe.");
+        return fail(r, "400 Bad Request", ui::badInput());
     const bool privileged = role == Access::Browser || role == Access::Direct || role == Access::Key;
     if (!strcmp(r->uri, "/api/automation")) {
-        if (!privileged) return fail(r, "401 Unauthorized", "Bitte anmelden.");
+        if (!privileged) return fail(r, "401 Unauthorized", ui::signIn());
         auto update = sessions;
         if (!strcmp(body, "create")) {
             dashboard::generate(token);
@@ -235,23 +235,22 @@ esp_err_t account(Req r, Access role) {
         } else if (!strcmp(body, "remove"))
             update.automation = {};
         else
-            return fail(r, "400 Bad Request", "Ungültige Aktion.");
-        if (!sessions.save(update)) return fail(r, "500 Storage Error", "Speichern fehlgeschlagen.");
+            return fail(r, "400 Bad Request", ui::badAction());
+        if (!sessions.save(update)) return fail(r, "500 Storage Error", ui::saveFailed());
         httpd_resp_set_type(r, "text/plain");
         return httpd_resp_sendstr(r, token[0] ? token : "OK");
     }
     const int index = browser(r);
     unsigned lifetime = 0;
     if (!strncmp(body, "login=", 6)) {
-        bool granted = !strcmp(body + 6, AccessKey);
+        bool granted = !strcmp(body + 6, device.apPassword);
         if (!granted) {
             Lock lock(device.mutex);
             granted = device.pairing.use(body + 6, millis());
         }
-        if (!granted) return fail(r, "401 Unauthorized", "Code abgelaufen oder Eingabe falsch.");
+        if (!granted) return fail(r, "401 Unauthorized", ui::badCode());
         dashboard::generate(token);
-        if (!sessions.add(token, index))
-            return fail(r, "500 Storage Error", "Speichern fehlgeschlagen.");
+        if (!sessions.add(token, index)) return fail(r, "500 Storage Error", ui::saveFailed());
         lifetime = dashboard::Lifetime;
     } else if (!strcmp(body, "logout") || (privileged && !strcmp(body, "all"))) {
         auto update = sessions;
@@ -263,9 +262,9 @@ esp_err_t account(Req r, Access role) {
         } else if (index >= 0)
             update.clients[index] = {};
         if ((index >= 0 || !strcmp(body, "all")) && !sessions.save(update))
-            return fail(r, "500 Storage Error", "Speichern fehlgeschlagen.");
+            return fail(r, "500 Storage Error", ui::saveFailed());
     } else
-        return fail(r, "400 Bad Request", "Ungültige Aktion.");
+        return fail(r, "400 Bad Request", ui::badAction());
     snprintf(setCookie, sizeof setCookie, "cyd=%s; Path=/api; HttpOnly; SameSite=Strict; Max-Age=%u",
              token, lifetime);
     httpd_resp_set_hdr(r, "Set-Cookie", setCookie);
@@ -276,19 +275,17 @@ esp_err_t configure(Req r, Access role) {
     char body[384] = {};
     if (r->content_len == 0 || r->content_len >= sizeof body ||
         !receive(r, reinterpret_cast<uint8_t*>(body), r->content_len) || strlen(body) != r->content_len)
-        return fail(r, "400 Bad Request", "Ungültige Eingabe.");
+        return fail(r, "400 Bad Request", ui::badInput());
     if (role == Access::Automation && !dashboard::automationCommand(r->uri, body))
-        return fail(r, "403 Forbidden", "Aktion nicht freigegeben.");
+        return fail(r, "403 Forbidden", ui::forbidden());
     if (!strcmp(r->uri, "/api/mode")) {
         int result;
         {
             Lock lock(device.mutex);
             result = modes::configure(body);
         }
-        if (result == 400)
-            return fail(r, "400 Bad Request", "Ungültige Einstellung. Bitte die Eingaben prüfen.");
-        if (result != 200)
-            return fail(r, "500 Storage Error", "Einstellung konnte nicht gespeichert werden.");
+        if (result == 400) return fail(r, "400 Bad Request", ui::badSetting());
+        if (result != 200) return fail(r, "500 Storage Error", ui::writeSetting());
         return ok(r);
     }
     bool saved = false;
@@ -298,7 +295,7 @@ esp_err_t configure(Req r, Access role) {
             char* split = strchr(body, '\n');
             if (!split || split == body || split - body > 32 || strlen(split + 1) < 8 ||
                 strlen(split + 1) > 63 || strchr(split + 1, '\n') || strchr(body, '\r'))
-                return fail(r, "400 Bad Request", "SSID oder WLAN-Passwort ungültig.");
+                return fail(r, "400 Bad Request", ui::badWifi());
             *split++ = 0;
             strcpy(net.ssid, body);
             strcpy(net.key, split);
@@ -313,7 +310,7 @@ esp_err_t configure(Req r, Access role) {
     } else {
         char* sep = strchr(body, '=');
         if (!sep || !sep[1] || strlen(sep + 1) > 3 || strspn(sep + 1, "0123456789") != strlen(sep + 1))
-            return fail(r, "400 Bad Request", "Ungültiger Wert.");
+            return fail(r, "400 Bad Request", ui::badValue());
         *sep++ = 0;
         unsigned v = atoi(sep);
         bool valid = true;
@@ -337,9 +334,9 @@ esp_err_t configure(Req r, Access role) {
             valid = valid && s.valid();
             if (valid) saved = device.save(s);
         }
-        if (!valid) return fail(r, "400 Bad Request", "Wert außerhalb des Bereichs.");
+        if (!valid) return fail(r, "400 Bad Request", ui::range());
     }
-    if (!saved) return fail(r, "500 Storage Error", "Einstellungen konnten nicht gespeichert werden.");
+    if (!saved) return fail(r, "500 Storage Error", ui::writeSettings());
     return ok(r);
 }
 
@@ -351,8 +348,8 @@ esp_err_t download(Req r) {
         available = device.current.size != 0;
         if (available) in = openMedia();
     }
-    if (!available) return fail(r, "404 Not Found", "Kein Medium.");
-    if (!in) return fail(r, "500 Storage Error", "Datei nicht lesbar.");
+    if (!available) return fail(r, "404 Not Found", ui::noMedia());
+    if (!in) return fail(r, "500 Storage Error", ui::unreadable());
     httpd_resp_set_type(r, "application/octet-stream");
     size_t left = in.size();
     while (left) {
@@ -365,27 +362,25 @@ esp_err_t download(Req r) {
 }
 
 esp_err_t upload(Req r) {
-    if (!device.mounted) return fail(r, "503 Unavailable", "Kein Speicher verfügbar.");
+    if (!device.mounted) return fail(r, "503 Unavailable", ui::noStorage());
     if (!sameHeader(r, "Content-Type", "application/octet-stream") || r->content_len < 22)
-        return fail(r, "400 Bad Request", "Mediendaten fehlen.");
+        return fail(r, "400 Bad Request", ui::missingMedia());
     if (device.sd) {
         bool full;
         {
             Lock guard(device.mutex);
             full = device.library.vacant() == media::Library::Slots;
         }
-        if (full) return fail(r, "507 Insufficient Storage", "SD-Bibliothek voll.");
+        if (full) return fail(r, "507 Insufficient Storage", ui::libraryFull());
     }
     auto& fs = destination();
     const char* path = device.sd ? SdIncoming : Incoming;
     if (device.sd && !fs.exists(SdDir) && !fs.mkdir(SdDir))
-        return fail(r, "507 Insufficient Storage", "SD-Verzeichnis nicht verfügbar.");
-    if (fs.exists(path) && !fs.remove(path))
-        return fail(r, "507 Insufficient Storage", "Temporäre Datei gesperrt.");
-    if (r->content_len > Space().limit)
-        return fail(r, "413 Payload Too Large", "Nicht genug Platz neben der aktuellen Datei.");
+        return fail(r, "507 Insufficient Storage", ui::noDir());
+    if (fs.exists(path) && !fs.remove(path)) return fail(r, "507 Insufficient Storage", ui::locked());
+    if (r->content_len > Space().limit) return fail(r, "413 Payload Too Large", ui::space());
     File out = fs.open(path, FILE_WRITE);
-    if (!out) return fail(r, "507 Insufficient Storage", "Temporäre Datei nicht verfügbar.");
+    if (!out) return fail(r, "507 Insufficient Storage", ui::noTemp());
     size_t left = r->content_len;
     uint32_t start = millis();
     while (left) {
@@ -398,7 +393,7 @@ esp_err_t upload(Req r) {
     if (left || !inspect(fs, path, next) || next.size != r->content_len) {
         fs.remove(path);
         Serial.println("[HTTP] rejected incomplete or invalid media");
-        return fail(r, "422 Invalid Media", "Übertragung oder Integritätsprüfung fehlgeschlagen.");
+        return fail(r, "422 Invalid Media", ui::integrity());
     }
     bool replaced;
     {
@@ -413,7 +408,7 @@ esp_err_t upload(Req r) {
     }
     if (!replaced) {
         fs.remove(path);
-        return fail(r, "500 Storage Error", "Datei konnte nicht ersetzt werden.");
+        return fail(r, "500 Storage Error", ui::replace());
     }
     Serial.printf("[HTTP] committed %u bytes, %u frames in %u ms\n", next.size, next.frames,
                   millis() - start);
@@ -427,21 +422,21 @@ esp_err_t api(Req r) {
                   : !strcmp(r->uri, "/api/media") ? "media"
                                                   : "config");
     auto role = accessFor(r);
-    if (role == Access::Invalid) return fail(r, "401 Unauthorized", "Anmeldung erforderlich.");
+    if (role == Access::Invalid) return fail(r, "401 Unauthorized", ui::required());
     if (role != Access::Automation &&
         (!strcmp(r->uri, "/api/session") || !strcmp(r->uri, "/api/automation")))
         return account(r, role);
-    if (role == Access::Guest) return fail(r, "401 Unauthorized", "Bitte Gerät entsperren.");
+    if (role == Access::Guest) return fail(r, "401 Unauthorized", ui::unlock());
     if (!strcmp(r->uri, "/api/status"))
         return role == Access::Automation ? automationStatus(r) : status(r, role);
     if (role == Access::Automation && strcmp(r->uri, "/api/settings") && strcmp(r->uri, "/api/mode"))
-        return fail(r, "403 Forbidden", "Aktion nicht freigegeben.");
+        return fail(r, "403 Forbidden", ui::forbidden());
     if (!strcmp(r->uri, "/api/spotify")) return spotifyApi(r);
     if (!strcmp(r->uri, "/api/media")) return r->method == HTTP_POST ? upload(r) : download(r);
     if (!strcmp(r->uri, "/api/wifi") || !strcmp(r->uri, "/api/mode") ||
         !strcmp(r->uri, "/api/settings"))
         return configure(r, role);
-    return fail(r, "404 Not Found", "Unbekannte Adresse.");
+    return fail(r, "404 Not Found", ui::unknown());
 }
 } // namespace
 

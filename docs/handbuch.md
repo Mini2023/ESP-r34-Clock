@@ -11,9 +11,9 @@ Die Schreibtischuhr für das ESP32-2432S028R hat sieben Ansichten. **Pixeluhr**,
 - **Nach links wischen** blättert im Vollbild von der Uhr über Wetter, Pomodoro, Live-Counter, USB, Spotify und Medien zurück zur Uhr. **Nach rechts wischen** geht in umgekehrter Reihenfolge. Zum Wechsel den Finger mindestens 48 Pixel bewegen und loslassen.
 - **Nach unten wischen** öffnet die Schnellwahl. Tippe auf eines der sieben Symbole. Der Stern markiert die aktuelle Ansicht. Im Medienmodus blättern vertikale Gesten durch die SD-Bibliothek. Die Schnellwahl erreichst du in allen Modi auch über den Modusnamen mit dem Kachelsymbol im Menü.
 - **Einmal tippen** öffnet die Einstellungen des sichtbaren Modus. Die Uhr bietet Zeitformat, Zeitzone und Sekunden. Die weiteren Modi sind unten beschrieben. Der Pfeil führt eine Ebene zurück, **X** schließt das Menü.
-- **QR** oben links zeigt die Dashboard-Adresse und im Heimnetz einen Einmalcode. Die gleiche Seite öffnet sich über **Display → Netzwerk & QR-Code**.
+- **QR** oben links zeigt die Dashboard-Adresse und im Heimnetz einen Einmalcode. Die gleiche Seite öffnet sich über **Display → Netzwerk & QR**.
 - **Design** öffnet die Figurenvorschau. Die oberen Pfeile wählen den Hintergrund, die unteren das Figurenpack. Diese Auswahl gilt für alle Ansichten mit Figuren. Ein eigenes Bild oder GIF bleibt unverändert.
-- **Display** öffnet Helligkeit, Drehung, Farbinvertierung und [Abendlicht](#abendlicht). Mit **−** und **+** die Helligkeit zwischen 1 und 100 % einstellen. Bis 10 % ist jeder Prozentpunkt einzeln wählbar. Darüber geht es in Fünferschritten weiter.
+- **Display** öffnet Helligkeit, Drehung, Farbinvertierung, Sprache und [Abendlicht](#abendlicht). Mit **−** und **+** die Helligkeit zwischen 1 und 100 % einstellen. Bis 10 % ist jeder Prozentpunkt einzeln wählbar. Darüber geht es in Fünferschritten weiter.
 - **Aus** schaltet die Anzeige ab. Ein Tipp weckt das Display und öffnet das Menü.
 - Falls die Druckpunkte abweichen, im Vollbild gut zwei Sekunden gedrückt halten. Loslassen, dann die beiden Kreuze nacheinander antippen. Die Kalibrierung bleibt nach Neustart und Drehung gültig. Nach 20 Sekunden ohne Abschluss gilt die bisherige Kalibrierung.
 
@@ -25,8 +25,8 @@ Die Schreibtischuhr für das ESP32-2432S028R hat sieben Ansichten. **Pixeluhr**,
 
 **WLAN schon eingerichtet?** Gehe direkt zum [Dashboard im Heimnetz](#dashboard-im-heimnetz). Für die erste Verbindung oder bei einem Routerwechsel bleibt der direkte Zugang verfügbar.
 
-1. Per USB anschließen. Drei Figuren begrüßen dich beim Start. Nach der Medienprüfung öffnet sich die zuletzt verwendete Ansicht. Ein Tipp überspringt die Begrüßung und öffnet das Menü.
-2. Tippe oben links auf **QR** und anschließend auf **WLAN-Code**. Scanne den Code mit dem Handy und bleibe im WLAN **CYD-Display**, auch bei der Meldung „Kein Internet“. Der WLAN-Code enthält das dauerhafte Gerätepasswort. Zeige ihn nur Personen, denen du Zugriff geben möchtest. Er verschwindet nach 45 Sekunden und ist nur ohne gespeichertes Heimnetz abrufbar. Beim eigenen Build kannst du das Passwort auch direkt aus `.secrets/ap-password.txt` eingeben.
+1. Per USB anschließen. Drei Figuren begrüßen dich beim Start. Nach der Medienprüfung öffnet sich die zuletzt verwendete Ansicht. Ein Tipp überspringt die Begrüßung und öffnet das Menü. Unter **Display → Language** kannst du von Englisch auf Deutsch wechseln. CYD Studio bietet dieselbe Auswahl unter **Display**.
+2. Tippe oben links auf **QR** und anschließend auf **WLAN-Code**. Scanne den Code mit dem Handy und bleibe im WLAN **CYD-Display**, auch bei der Meldung „Kein Internet“. Der WLAN-Code enthält das dauerhafte Gerätepasswort. Zeige ihn nur Personen, denen du Zugriff geben möchtest. Er verschwindet nach 45 Sekunden und ist nur ohne gespeichertes Heimnetz abrufbar. Das Passwort zum manuellen Verbinden steht neben oder unter dem QR-Code.
 3. Am CYD auf **Dashboard** tippen und den zweiten Code scannen oder [http://192.168.4.1/](http://192.168.4.1/) aufrufen. Auf der Startseite **WLAN einrichten** wählen.
 4. Unter **Netzwerk → WLAN einrichten** ein geschütztes 2,4-GHz-Netz speichern. Wenn unter **QR** eine Heimnetz-IP steht, das Handy wieder mit dem Heimnetz verbinden. Im Alltag reicht dieses Netz. Wetter und Zeitserver benötigen Internet, das Dashboard selbst läuft lokal.
 5. Unter **Medien** JPEG, JPG, PNG oder GIF auswählen oder auf die Seite ziehen. Bei leerem Speicher ist ein lokal erzeugtes Testmotiv verfügbar. **Fit** zeigt alles mit schwarzen Rändern, **Fill** schneidet mittig zu und **Stretch** füllt die Fläche durch Strecken. Transparenz erscheint vor Schwarz.
@@ -285,18 +285,18 @@ tools/pio-local run -e cyd -t size
 
 [platformio.ini](../platformio.ini) fixiert Espressif32 6.12.0, Arduino-ESP32 2.0.17 und TFT_eSPI 2.5.43. [tools/embed.py](../tools/embed.py) bettet HTML, CSS, JavaScript, Home-Assistant-Paket, Font und Lizenz direkt in die App ein. Bei Webänderungen genügt ein normaler Build und Upload. **Kein `uploadfs` ausführen**, denn eine neue Dateisystem-Partition würde die gespeicherte Datei überschreiben.
 
-Der erste Build erzeugt ein zufälliges 14-stelliges Passwort unter `.secrets/ap-password.txt`. Bei einem neuen Checkout entsteht ein anderes Passwort. Für einen Wechsel die Datei vor dem Build bearbeiten, 12–63 Zeichen aus A–Z, a–z, 0–9, Punkt, Unterstrich und Bindestrich. Nach dem Flashen mit `tools/wifi-qr` den QR-Code neu erzeugen, falls `qrencode` vorhanden ist. Zugangsdaten, QR-Code, Build-Dateien und vollständige Sicherungen vertraulich behandeln. Auch die Firmware enthält das AP-Passwort.
+Beim ersten Start erzeugt das Gerät ein zufälliges WLAN-Passwort mit zwölf Zeichen und speichert es im NVS. Das Passwort bleibt bei normalen Updates erhalten. Der Standard-Build liest keine lokalen Passwörter ein. Für einen privaten QR-Ausdruck fragt `tools/wifi-qr` das angezeigte Passwort ab und speichert den Code mit `qrencode` unter `.secrets/wifi.png`.
 
 ### Mehrere Geräte vorbereiten
 
-Der normale Build behält das bisherige Passwort. Für getrennte Schlüssel pro Gerät kannst du beim Bauen und beim Upload dieselbe eindeutige Kennung setzen. Erlaubt sind 1 bis 32 Buchstaben (ASCII), Ziffern, Bindestriche und Unterstriche.
+Dieselbe öffentliche Firmware kann auf alle Geräte. Nur für einen privaten Build mit vorhandenem Geräteschlüssel nutzt du beim Bauen und beim Upload dieselbe Kennung. Erlaubt sind 1 bis 32 Buchstaben (ASCII), Ziffern, Bindestriche und Unterstriche.
 
 ```bash
 CYD_UNIT=tisch01 tools/pio-local run -e cyd
 CYD_UNIT=tisch01 tools/pio-local run -e cyd -t upload
 ```
 
-Der erste Build legt hier `.secrets/unit-tisch01.txt` an. Bewahre die Zuordnung und das Passwort vertraulich auf. Das Geräte-WLAN nutzt für diese Einheit genau diesen Schlüssel. Ohne Kennung gilt weiterhin `.secrets/ap-password.txt`. Das Hilfsprogramm `tools/wifi-qr` liest den Standardschlüssel. Nutze bei individuellen Builds den Code am Gerät. Der Name im Heimnetz ist bei allen Builds gleich. Für mehrere Geräte im selben Heimnetz deshalb die jeweilige IP-Adresse nutzen.
+Falls `.secrets/unit-tisch01.txt` existiert, übernimmt dieser private Build den Schlüssel aus der Datei (12–63 Zeichen aus A–Z, a–z, 0–9, Punkt, Unterstrich und Bindestrich). Veröffentliche ein solches Image nicht. Ein bereits im NVS gespeichertes Passwort hat Vorrang. Fehlt die Datei, erzeugt jedes Gerät sein eigenes Passwort. Für mehrere Geräte im selben Heimnetz die jeweilige IP-Adresse nutzen, da der Hostname gleich ist.
 
 ### Vor dem Überschreiben sichern
 

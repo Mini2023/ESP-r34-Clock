@@ -156,12 +156,7 @@ Status status() {
     return player.status;
 }
 const char* message(Status s) {
-    static const char* const names[] = {
-        "Im Dashboard verbinden", "Heim-WLAN verbinden",      "Uhr synchronisieren",
-        "Verbinde ...",           "In Spotify Musik starten", "",
-        "Zugriff verweigert",     "Spotify-Limit erreicht",   "Verbindung fehlgeschlagen",
-        "Erneut verbinden",       "Speicherfehler",           "Zu wenig Speicher"};
-    return names[s];
+    return ui::spotifyState[s]();
 }
 uint8_t controls() {
     return device.settings.power && modes::active() == modes::Spotify && status() == Ready &&

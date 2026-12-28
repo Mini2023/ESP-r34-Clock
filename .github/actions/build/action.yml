@@ -1,0 +1,41 @@
+name: Build and verify public CYD firmware
+description: Build in a clean checkout and stage release files and the Pages installer.
+inputs:
+  tag:
+    description: Release tag or CI placeholder
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v6
+      with:
+        python-version: '3.12'
+    - name: Install PlatformIO
+      shell: bash
+      run: python -m pip install platformio==6.2.0
+    - name: Build public firmware and check partition boundaries
+      shell: bash
+      env:
+        TAG: ${{ inputs.tag }}
+        PLATFORMIO_CORE_DIR: ${{ github.workspace }}/.pio-core
+        PLATFORMIO_SETTING_ENABLE_TELEMETRY: 'no'
+      run: |
+        if [[ -e .secrets || -L .secrets || -e .pio/build/cyd ]]; then
+          echo "Public builds require a clean checkout with no .secrets or prior cyd build."
+          exit 1
+        fi
+        unset CYD_UNIT CYD_SELFTEST CYD_FACE_TEST CYD_SPOTIFY_TEST PLATFORMIO_BUILD_FLAGS
+        pio run -e cyd
+        python .github/scripts/package.py "$TAG"
+        (cd dist/release && sha256sum --check checksums.sha256)
+    - name: Bundle ESP Web Tools with its license
+      shell: bash
+      run: |
+        curl --fail --silent --show-error --location --retry 3 \
+          https://registry.npmjs.org/esp-web-tools/-/esp-web-tools-10.5.2.tgz -o .pio/esp-web-tools.tgz
+        echo '35681b4f1910a95f51a592ad9701f059ff60d2902ad94df9e1ad7ee59ab6b7ca  .pio/esp-web-tools.tgz' | sha256sum --check
+        mkdir dist/pages/esp-web-tools
+        tar -xzf .pio/esp-web-tools.tgz -C dist/pages/esp-web-tools --strip-components=3 package/dist/web
+        tar -xOf .pio/esp-web-tools.tgz package/LICENSE > dist/pages/esp-web-tools/LICENSE
+        test -s dist/pages/esp-web-tools/install-button.js

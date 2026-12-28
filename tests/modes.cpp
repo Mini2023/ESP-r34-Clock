@@ -24,6 +24,11 @@ int main() {
     assert(!safeCity("Berlin\"") && !safeCity("/") && !safeCity("a\nb") && !safeCity("  "));
     assert(!safeCity("https://example.com") && !safeCity("12345678901234567890123456789012345678901"));
     char url[384];
+    assert(!strcmp(ui::language(), "en") && !strcmp(description(61, false), "Rain"));
+    assert(!strcmp(styleName(Coast), "Harbor") && !strcmp(castName(Pearl), "Pearl"));
+    assert(placeUrl("Berlin, DE", url, sizeof url) && strstr(url, "language=en&"));
+    ui::german() = true;
+    assert(!strcmp(ui::language(), "de") && !strcmp(styleName(Coast), "Hafen"));
     assert(placeUrl("Berlin, DE", url, sizeof url));
     assert(!strcmp(url, "https://geocoding-api.open-meteo.com/v1/search?name=Berlin"
                         "&count=1&language=de&format=json&countryCode=DE"));

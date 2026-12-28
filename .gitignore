@@ -6,6 +6,7 @@ backups/
 __pycache__/
 node_modules/
 .test-output/
+/dist/
 
 # Local device records and installation-specific notes
 /docs/*.log

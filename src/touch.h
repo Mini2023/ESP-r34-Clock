@@ -80,6 +80,7 @@ enum Action {
     Close,
     Back,
     OpenNetwork,
+    Language,
     NewCode,
     SwapAddress,
     Design,
@@ -215,7 +216,8 @@ struct Layout {
         if (page == Panel) {
             if (row == 0) return adjust(Dim, Bright);
             if (row == 1) return adjust(RotateLeft, RotateRight);
-            return row == 2 ? (p.x < w / 2 ? Invert : OpenNight) : OpenNetwork;
+            if (row == 2) return p.x < w / 2 ? Invert : OpenNight;
+            return p.x < w / 2 ? OpenNetwork : Language;
         }
         if (row == 3) return col == 0 ? Design : col == 1 ? Display : Sleep;
         switch (mode) {

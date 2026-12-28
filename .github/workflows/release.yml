@@ -1,0 +1,66 @@
+name: Release and deploy installer
+
+"on":
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/build
+        with:
+          tag: ${{ github.ref_name }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/release/
+          if-no-files-found: error
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist/pages/
+
+  release:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: release
+      - name: Publish binaries and release notes for the existing tag
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum --check checksums.sha256
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "ESP-r34-Clock $GITHUB_REF_NAME" \
+            --notes-file notes.md --generate-notes \
+            bootloader.bin partitions.bin boot_app0.bin firmware.bin \
+            "ESP-r34-Clock-$GITHUB_REF_NAME-merged.bin" checksums.sha256
+
+  deploy:
+    needs: [build, release]
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    steps:
+      - name: Publish the browser installer
+        id: deployment
+        uses: actions/deploy-pages@v5

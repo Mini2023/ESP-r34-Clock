@@ -1,6 +1,8 @@
+import {tr,lang,locale,setLanguage,format} from './i18n.js'
 import {paint,loadSigns,countdown} from './faces.js'
 import {encode,preview} from './codec.js'
 
+setLanguage('en')
 const $=id=>document.getElementById(id)
 // The fragment is local to the browser. Remove it before the user bookmarks or shares the URL.
 function takeCode(){
@@ -116,8 +118,13 @@ function landscape() {
   return c
 }
 
-const bytes=n=>n>=1073741824?(n/1073741824).toFixed(1).replace('.',',')+' GiB':n>=1048576?(n/1048576).toFixed(2).replace('.',',')+' MiB':Math.ceil(n/1024)+' KiB'
-const kinds=['','JPEG','PNG','GIF','Testmotiv']
+function bytes(n){
+  const fixed=(value,digits)=>value.toLocaleString(locale,{minimumFractionDigits:digits,maximumFractionDigits:digits})
+  if(n>=1073741824)return fixed(n/1073741824,1)+' GiB'
+  if(n>=1048576)return fixed(n/1048576,2)+' MiB'
+  return Math.ceil(n/1024)+' KiB'
+}
+const kinds=['','JPEG','PNG','GIF']
 const demo=landscape()
 let state={mode:0,style:0,pack:0,showStamp:1,metric:0,fahrenheit:0,rotation:0,brightness:80,power:1,speed:100,paused:0,invert:0}
 let source=null, packed=null, current=null, mode=0, generation=0, timer
@@ -133,48 +140,51 @@ function note(text='',error=false,id='feedback') {
 }
 async function request(path,body) {
   const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',body,headers:headers(),cache:'no-store',signal:AbortSignal.timeout(path==='media'?480000:30000)})
+    .catch(()=>{throw Error(tr.unreachable)})
   if (response.status===401) {
+    // Before sign-in the device language is available without disclosing status.
+    state.lang=response.headers.get('Content-Language')||lang
+    setLanguage(state.lang)
     $('settings').close()
     if (!$('login').open) $('login').showModal()
   }
-  if (!response.ok) throw Error(await response.text() || 'Gerät nicht erreichbar.')
+  if (!response.ok) throw Error(await response.text() || tr.unreachable)
   return response
 }
 function status(online) {
   connected=online
   $('connection').classList.toggle('online',online)
-  $('state').textContent=online?'Verbunden':'Offline'
   update()
 }
 function slider(id) {
   const el=$(id), n=Number(el.value)
   el.style.setProperty('--pct',(n-el.min)/(el.max-el.min)*100+'%')
   if(id==='brightness') $('lightValue').value=n+' %'
-  else if(id==='speed') $('speedValue').value=(n/100).toLocaleString('de',{minimumFractionDigits:1,maximumFractionDigits:2})+'×'
+  else if(id==='speed') $('speedValue').value=(n/100).toLocaleString(locale,{minimumFractionDigits:1,maximumFractionDigits:2})+'×'
 }
 let epochAt=0, shownCity, lastPaint='', revision=0, signsRequested=false
-const weatherMessages=[
-  'Speichere einen Ort, um das Wetter abzurufen.',
-  'Für Wetterdaten braucht der ESP32 ein Heimnetz mit Internet. Gespeicherte Messwerte bleiben sichtbar.',
-  'Für die sichere Verbindung fehlt noch die Uhrzeit.',
-  'Wetterdaten werden geladen …',
-  'Wetterdaten geladen.',
-  'Ort nicht gefunden. Probiere einen Ortsnamen mit Länderkürzel.',
-  'Abruf fehlgeschlagen. Prüfe Internet und Uhrzeit. Neuer Versuch in zwei Minuten.',
-  'Zu wenig Speicher für den Wetterdienst.'
+const weatherMessages=()=>[
+  tr.savePlace,
+  tr.weatherWifi,
+  tr.weatherTime,
+  tr.weatherLoading,
+  tr.weatherLoaded,
+  tr.unknownPlace,
+  tr.weatherFail,
+  tr.weatherMemory
 ]
 let shownSource,shownMinutes
-const sourceHints=[
+const sourceHints=()=>[
   '',
-  'Öffentliches Repository im Format Name/Projekt. Das Display fragt GitHub alle zwei Minuten ab.',
-  'Der Preis für 1 BTC kommt jede Minute von mempool.space und wird in ganzen Einheiten angezeigt.',
-  'YouTube Data API v3 · @Handle oder Kanal-ID. YouTube rundet öffentliche Abozahlen ab. Abruf jede Minute.',
-  'Twitch Helix · Numerische Kanal-ID, Client-ID und passendes User Access Token ohne „Bearer“. Abruf jede Minute.'
+  tr.gitHint,
+  tr.btcHint,
+  tr.ytHint,
+  tr.twitchHint
 ]
-const counterMessages=['Wähle eine Quelle aus.','Offline. Verbinde das Gerät mit deinem Heimnetz.',
-  'Die Uhrzeit fehlt für HTTPS.','Warte auf Aktualisierung …','Zuletzt geladen','Nicht gefunden.',
-  'Abruf fehlgeschlagen. Prüfe Quelle, Internet und ggf. Zugangsdaten.','Zu wenig Speicher.']
-function providerFields() {
+const counterMessages=()=>[tr.pickSource,tr.counterWifi,
+  tr.httpsTime,tr.waitUpdate,tr.lastUpdate,tr.notFound,
+  tr.updateFail,tr.memory]
+function providerFields(reset=true) {
   const id=+$('provider').value, saved=state.counter
   $('targetRow').hidden=id===2
   $('currencyRow').hidden=id!==2
@@ -183,13 +193,15 @@ function providerFields() {
   $('target').required=id!==2
   $('clientId').required=id===4
   $('secret').required=id>=3
-  $('targetLabel').textContent=['','Repository','','Kanal','Broadcaster-ID'][id]
-  $('target').placeholder=['','octocat/Hello-World','','@Kanalname','123456'][id]
-  $('target').value=id!==2 && saved?.source===id?saved.target:''
-  $('currency').value=saved?.source===2?saved.target:'EUR'
-  $('secretLabel').textContent=id===3?'YouTube API-Key':'User Access Token'
-  $('clientId').value=$('secret').value=''
-  $('sourceHint').textContent=sourceHints[id]+(id>=3?' Nur über das Geräte-WLAN einrichten. HTTP und Gerätespeicher sind unverschlüsselt.':'')
+  $('targetLabel').textContent=['',tr.repo,'',tr.channel,tr.broadcaster][id]
+  $('target').placeholder=['','octocat/Hello-World','',tr.handle,'123456'][id]
+  if(reset){
+    $('target').value=id!==2 && saved?.source===id?saved.target:''
+    $('currency').value=saved?.source===2?saved.target:'EUR'
+    $('clientId').value=$('secret').value=''
+  }
+  $('secretLabel').textContent=id===3?tr.apiKey:tr.userToken
+  $('sourceHint').textContent=sourceHints()[id]+(id>=3?tr.privateWifi:'')
 }
 function timerLabels(elapsed) {
   const timer=state.timer,{phase,seconds}=countdown(timer,elapsed)
@@ -200,10 +212,10 @@ function timerLabels(elapsed) {
   $('remaining').value=txt
   $('toggleTimer').dataset.phase=phase
   $('toggleTimer').dataset.rest=timer.break
-  $('toggleTimer').textContent=['Fokus starten','Pause','Fortsetzen',timer.break?'Fokus starten':'Pause starten'][phase]
-  $('timerHint').textContent=['Die Uhr zählt auch in anderen Modi weiter. Nach dem Fokus startest du die Erholung selbst.',
-    'Änderungen an der Dauer gelten ab der nächsten Phase.','Die verbleibende Zeit bleibt erhalten.',
-    timer.break?'Erholung beendet. Bereit für die nächste Runde?':'Fokus geschafft! Zeit für eine Pause.'][phase]
+  $('toggleTimer').textContent=[tr.focusStart,tr.pause,tr.resume,timer.break?tr.focusStart:tr.breakStart][phase]
+  $('timerHint').textContent=[tr.timerRun,
+    tr.duration,tr.pausedHint,
+    timer.break?tr.breakEnd:tr.focusEnd][phase]
 }
 let coverVersion=0, coverImage=null, loadingArt=0
 async function getCover(version){
@@ -246,25 +258,25 @@ function musicControls(disabled){
   const playing=p.playing, ready=p.state===5
   $('cover').disabled=disabled
   $('cover').setAttribute('aria-checked',!!state.cover)
-  $('musicState').value=ready?(p.busy?'Sende …':playing?'Wiedergabe':'Pausiert'):p.linked?'Verbunden':''
+  $('musicState').value=ready?(p.busy?tr.sending:playing?tr.playback:tr.paused):p.linked?tr.connected:''
   $('musicTrack').hidden=!ready
   $('musicTitle').textContent=p.names[0]
   $('musicArtist').textContent=p.names[1]
   $('openTrack').href='https://open.spotify.com/'+(p.id?'track/'+p.id:'')
   icon($('playIcon'),playing?'pause':'play')
-  $('playIcon').parentElement.setAttribute('aria-label',playing?'Pause':'Fortsetzen')
+  $('playIcon').parentElement.setAttribute('aria-label',playing?tr.pause:tr.resume)
   buttons('transport').forEach((el,i)=>el.disabled=disabled || !(p.allowed&(1<<i)))
-  const hints=['Nach der Einrichtung steuert das CYD dein aktives Gerät direkt über WLAN.',
-    'Verbinde das CYD mit einem WLAN mit Internetzugang.','Die Uhrzeit fehlt für HTTPS.',
-    'Verbindung zu Spotify wird hergestellt …','Starte Musik in Spotify auf deinem Handy, Computer oder Lautsprecher.',
-    !p.busy && p.allowed!==7?'Spotify hat einzelne Tasten für diese Wiedergabe gesperrt.':'',
-    'Spotify verweigert den Zugriff. Prüfe Premium, App-Zugriff und Wiedergabegerät.',
-    'Spotify begrenzt die Anfragen. Bitte warte auf die nächste Aktualisierung.',
-    'Keine Antwort von Spotify. Prüfe WLAN und Uhrzeit.',
-    p.linked?'Die Anmeldung ist abgelaufen. Trenne die Verbindung und melde dich erneut an.':'Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.',
-    'Die Verbindung konnte nicht gespeichert werden.','Zu wenig Arbeitsspeicher.']
+  const hints=[tr.musicHint,
+    tr.needWifi,tr.httpsTime,
+    tr.musicLoading,tr.musicStart,
+    !p.busy && p.allowed!==7?tr.limited:'',
+    tr.denied,
+    tr.rateLimit,
+    tr.noAnswer,
+    p.linked?tr.expired:tr.loginFail,
+    tr.linkFail,tr.lowRam]
   const asleep=!state.power && p.linked && (p.state===3 || ready)
-  note(asleep?'Schalte das Display ein, um die Wiedergabe zu steuern.':hints[p.state],p.state>5,'musicHint')
+  note(asleep?tr.sleep:hints[p.state],p.state>5,'musicHint')
   $('musicSetup').hidden=!!p.linked || !!p.busy || !state.lan
   $('musicWifi').hidden=!!state.lan
   $('unlink').hidden=!p.linked && !p.busy
@@ -281,7 +293,7 @@ async function authMusic(body){
     const result=await (await request('spotify',body)).text()
     if(body.startsWith('start=')){
       const url=new URL(result)
-      if(url.origin!=='https://accounts.spotify.com' || url.pathname!=='/authorize')throw Error('Anmeldelink ungültig.')
+      if(url.origin!=='https://accounts.spotify.com' || url.pathname!=='/authorize')throw Error(tr.badLink)
       $('authorize').href=url.href
       $('musicFinish').hidden=false
       $('musicStart').hidden=true
@@ -308,12 +320,12 @@ $('musicFinish').onsubmit=e=>{
        nonce!==new URL($('authorize').href).searchParams.get('state'))throw Error()
     $('musicCallback').value=''
     authMusic('finish='+nonce+'\n'+code)
-  }catch{note('Bitte die vollständige Rückgabeadresse dieser Anmeldung einfügen.',true,'musicError')}
+  }catch{note(tr.badCallback,true,'musicError')}
 }
 $('musicCancel').onclick=cancelMusic
 $('musicWifi').onclick=()=>$('network').click()
 $('unlink').onclick=()=>{
-  if(confirm('Die Spotify-Anmeldung auf diesem CYD löschen?'))authMusic('disconnect')
+  if(confirm(tr.removeMusic))authMusic('disconnect')
 }
 $('cover').onclick=()=>configure('cover',1-state.cover)
 buttons('transport').forEach((el,i)=>el.onclick=()=>configure('spotify',['previous','toggle','next'][i]))
@@ -350,15 +362,15 @@ function updateDesk(busy) {
       providerFields()
     }
     for(const el of $('counterSetup').elements) el.disabled=disabled
-    const at=c.stamp?new Date(c.stamp*1000).toLocaleTimeString('de-DE',{timeZone:state.utc?'UTC':'Europe/Berlin'}):''
-    note(counterMessages[c.state]+(at?' · '+c.value.toLocaleString('de-DE')+' um '+at:''),c.state>4,'counterState')
+    const at=c.stamp?new Date(c.stamp*1000).toLocaleTimeString(locale,{timeZone:state.utc?'UTC':'Europe/Berlin'}):''
+    note(counterMessages()[c.state]+(at?' · '+c.value.toLocaleString(locale)+tr.at+at:''),c.state>4,'counterState')
     $('clearCounter').hidden=$('refreshCounter').hidden=!c.source
     $('refreshCounter').disabled=disabled || !state.lan || c.state===3
     $('clearCounter').disabled=disabled
   }else if(state.mode===6){
     for(const id of ['cpu','gpu','ram']) $(id).value=state.usb.online&&state.usb[id]>=0?state.usb[id]+' %':'—'
-    $('usbHint').textContent=!state.usb.online?'Warte auf Daten vom PC …':
-      state.usb.gpu>=0?'PC sendet Daten.':'GPU ohne Messwert. Prüfe den Grafiktreiber und die Version des USB-Helfers.'
+    $('usbHint').textContent=!state.usb.online?tr.waitUsb:
+      state.usb.gpu>=0?tr.usbOnline:tr.noGpu
   }
   if(library) {
     const n=state.items||0
@@ -385,7 +397,7 @@ function drawFace(force=false) {
     lastPaint=token
     if(force){
       buttons('daypart').forEach((el,i)=>el.setAttribute('aria-pressed',i===(previewPhase??-1)+1))
-      $('previewTitle').textContent=previewPhase===null?'Vorschau':'Hafen · '+buttons('daypart')[previewPhase+1].textContent
+      $('previewTitle').textContent=previewPhase===null?tr.preview:tr.harbor+' · '+buttons('daypart')[previewPhase+1].textContent
     }
     paint($('face'),previewPhase===null?state:{...state,harborPreview:previewPhase},t,now,elapsed)
     if(state.mode>=2 && thumbnails) {
@@ -414,7 +426,7 @@ function updateModes(busy) {
   $('harborControls').hidden=state.style!==7||media
   if($('harborControls').hidden){
     previewPhase=null
-    $('previewTitle').textContent='Vorschau'
+    $('previewTitle').textContent=tr.preview
   }
   updateNight(busy)
   $('styleRow').hidden=media
@@ -426,14 +438,14 @@ function updateModes(busy) {
     el.disabled=!connected || busy || (id==='modes' && preparing)
   })
   for(const id of ['seconds','sync','saveCity','refreshWeather','clearCity']) $(id).disabled=!connected || busy
-  $('timeSource').value=state.ntp?'NTP':state.epoch?'Browser':'Warte auf Zeit'
-  $('syncInfo').textContent=state.lan?'Im Heimnetz gleicht der ESP32 die Uhr automatisch über NTP ab.':'Nach einem Stromausfall genügt es, das Dashboard einmal zu öffnen.'
+  $('timeSource').value=state.ntp?'NTP':state.epoch?'Browser':tr.waitClock
+  $('syncInfo').textContent=state.lan?tr.ntpHint:tr.syncHint
   if(weather) {
     if(shownCity!==state.city) {
       $('city').value=shownCity=state.city||''
     }
     const code=state.weather.state
-    note(weatherMessages[code],code>4,'weatherState')
+    note(weatherMessages()[code],code>4,'weatherState')
     $('refreshWeather').disabled=busy || !connected || !state.lan || !state.city || code===3
     $('clearCity').hidden=!state.city
   }
@@ -476,8 +488,8 @@ async function configure(name,value,before=[]) {
     const previous=state
     state=next
     await reconcileMedia(previous,revision)
-    if(name==='time') note('Uhrzeit übernommen.')
-    if(name==='city') note(value?'Ort gespeichert.':'Ort entfernt.')
+    if(name==='time') note(tr.synced)
+    if(name==='city') note(value?tr.citySaved:tr.cityRemoved)
   } catch(e) {note(e.message,true)}
   finally {writes--;update()}
 }
@@ -486,7 +498,10 @@ for(const id of ['modes','twelve','utc','style','fahrenheit']) buttons(id).forEa
   const value=k==='mode'?Number(el.dataset.mode):i
   if(state[k]!==value) configure(k,value)
 })
-$('provider').onchange=providerFields
+$('provider').onchange=()=>providerFields()
+buttons('lang').forEach(el=>el.onclick=()=>{
+  if(el.lang!==lang)configure('lang',el.lang)
+})
 $('counterSetup').onsubmit=e=>{
   e.preventDefault()
   const id=+$('provider').value
@@ -524,7 +539,7 @@ $('sync').onclick=()=>configure('time',Math.floor(Date.now()/1000))
 $('location').onsubmit=e=>{
   e.preventDefault()
   const city=$('city').value.trim()
-  if(city.length<2 || new TextEncoder().encode(city).length>40) return note('Bitte einen Ort mit 2 bis 40 Bytes eingeben.',true)
+  if(city.length<2 || new TextEncoder().encode(city).length>40) return note(tr.cityLength,true)
   configure('city',city)
 }
 $('clearCity').onclick=()=>configure('city','')
@@ -547,8 +562,8 @@ function updateNight(busy) {
   const waiting=!state.epoch&&saved.enabled
   const active=saved.active||waiting
   const actual=Math.min(saved.level,state.brightness)
-  $('nightState').value=waiting?'Warte auf Uhrzeit':active?'Aktiv · '+actual+' %':
-    saved.enabled?slotText(saved.start)+' – '+slotText(saved.end):'Aus'
+  $('nightState').value=waiting?tr.waitTime:active?tr.active+actual+' %':
+    saved.enabled?slotText(saved.start)+' – '+slotText(saved.end):tr.off
   $('nightEnabled').setAttribute('aria-checked',!!n.enabled)
   $('nightStart').value=n.start
   $('nightEnd').value=n.end
@@ -561,8 +576,8 @@ function updateNight(busy) {
       'linear-gradient(90deg,'+b+' '+from+'%,'+a+' '+from+'% '+to+'%,'+b+' '+to+'%)':
       'linear-gradient(90deg,'+a+' '+to+'%,'+b+' '+to+'% '+from+'%,'+a+' '+from+'%)'
   $('scheduleBar').style.opacity=n.enabled?1:.45
-  $('nightHint').textContent=n.start===n.end?'Start und Ende müssen verschieden sein.':
-    'Von '+slotText(n.start)+' bis '+slotText(n.end)+' Uhr ('+(state.utc?'UTC':'Berlin')+') dimmt das Display sanft auf höchstens '+n.level+' %. Es schaltet sich dabei nie von selbst ein.'
+  $('nightHint').textContent=n.start===n.end?tr.badTime:
+    format(tr.dimHint,slotText(n.start),slotText(n.end),state.utc?'UTC':'Berlin',n.level)
   $('nightHint').classList.toggle('error',n.start===n.end)
   $('nightActions').hidden=!nightEdit
   for(const el of $('nightForm').elements)el.disabled=!connected||busy
@@ -587,16 +602,27 @@ $('nightForm').onsubmit=async e=>{
   if(fields.every(k=>state.night[k]===n[k])){
     nightEdit=null
     updateNight(false)
-    note('Zeitplan gespeichert.',false,'nightFeedback')
-  }else note('Speichern fehlgeschlagen. Prüfe die Verbindung.',true,'nightFeedback')
+    note(tr.savedNight,false,'nightFeedback')
+  }else note(tr.saveFail,true,'nightFeedback')
 }
 setInterval(()=>drawFace(),100)
 function update() {
   const busy=uploading || writes>0
+  if(setLanguage(state.lang)){
+    delete $('toggleTimer').dataset.phase
+    if(state.mode===5)providerFields(false)
+    if(mediaInfo)mediaLabels()
+    for(const id of ['feedback','nightFeedback','wifiFeedback','haFeedback','accountFeedback','musicError'])note('',false,id)
+  }
+  $('state').textContent=connected?tr.connected:tr.offline
+  for(const el of buttons('lang')){
+    el.disabled=!connected || busy
+    el.setAttribute('aria-pressed',el.lang===lang)
+  }
   updateModes(busy)
   $('power').setAttribute('aria-checked',!!state.power)
   $('invert').setAttribute('aria-checked',!!state.invert)
-  $('playText').textContent=state.paused?'Fortsetzen':'Pause'
+  $('playText').textContent=state.paused?tr.resume:tr.pause
   icon($('pauseIcon'),state.paused?'play':'pause')
   for(const id of ['brightness','speed']) {
     if (!$(id).matches(':active')) $(id).value=state[id]
@@ -612,39 +638,46 @@ function update() {
   $('onboarding').hidden=setupDismissed||!connected||!state.direct||!!state.station||!!state.lan
   $('setupHome').disabled=busy
   $('forget').hidden=!state.station
-  $('homeTitle').textContent=state.lan?'Im Heimnetz erreichbar':'Heimnetz'
+  $('homeTitle').textContent=state.lan?tr.reachable:tr.home
   $('homeLink').hidden=!state.lan || !state.mdns
-  $('station').textContent=state.lan || (state.station?'Verbinde …':'Noch nicht eingerichtet')
+  $('station').textContent=state.lan || (state.station?tr.connecting:tr.noWifi)
   if(state.lan) $('station').href='http://'+state.lan+'/'
   else $('station').removeAttribute('href')
   $('ap').textContent=state.ip || '192.168.4.1'
-  $('address').textContent=(state.direct?'CYD-Display':'Heimnetz')+'   ·   '+location.hostname
+  $('address').textContent=(state.direct?'CYD-Display':tr.home)+'   ·   '+location.hostname
   $('logout').hidden=!!state.direct
   $('ipLabel').hidden=!state.lan || !state.mdns
   $('package').disabled=!state.lan
-  $('token').textContent=state.automation?'Schlüssel widerrufen':'Schlüssel erstellen'
+  $('token').textContent=state.automation?tr.revokeKey:tr.createKey
   $('resolution').textContent=vertical()?'240 × 320 px':'320 × 240 px'
   const pending=source && packed ? packed.length : 0
   const tooBig=pending>state.limit
   $('storage').textContent=state.sd?'microSD':'Flash'
-  $('free').textContent=state.total?bytes(state.total-state.used)+' frei':''
-  $('used').textContent=state.total?bytes(state.used)+' von '+bytes(state.total):'LittleFS'
-  $('pending').textContent=pending?'Upload '+bytes(pending):''
+  $('free').textContent=state.total?bytes(state.total-state.used)+tr.free:''
+  $('used').textContent=state.total?bytes(state.used)+tr.of+bytes(state.total):'LittleFS'
+  $('pending').textContent=pending?tr.upload+bytes(pending):''
   $('usage').style.width=state.total?100*state.used/state.total+'%':'0'
   $('incoming').style.width=state.total?Math.min(100-state.used/state.total*100,100*pending/state.total)+'%':'0'
   $('send').disabled=!pending || !connected || busy || preparing || tooBig
-  if(!uploading) $('sendText').textContent=preparing?'Optimiere …':tooBig?'Zu wenig Speicher':!source && current?'Bereits auf dem Display':'Auf Display senden'
+  if(!uploading) $('sendText').textContent=preparing?tr.optimize:tooBig?tr.noMemory:!source && current?tr.onDisplay:tr.send
   if (state.mode) return
-  if (tooBig) note('Neben der aktuellen Datei stehen '+bytes(state.limit)+' für den Upload zur Verfügung.',true)
-  else if (connected && !state.total) note('Kein Speicher verfügbar.',true)
-  else if (state.fault && !source) note('Die gespeicherte Datei ist nicht lesbar.',true)
+  if (tooBig) note(format(tr.room,bytes(state.limit)),true)
+  else if (connected && !state.total) note(tr.noStorage,true)
+  else if (state.fault && !source) note(tr.badFile,true)
+}
+let mediaInfo
+function mediaLabels(){
+  const {kind,count,size}=mediaInfo
+  const medium=(kinds[kind]??tr.demo)+(state.sd?(state.onCard?' · SD':' · Flash'):'')
+  $('filename').textContent=source===demo?tr.demoTitle:source?.name || tr.current+medium
+  $('filesize').textContent=(count>1?count+tr.frames:'')+bytes(source?.size||size)
 }
 function show(data) {
   clearTimeout(timer)
   const player=preview(data,$('screen'),vertical())
   if (!source) mode=player.mode
-  $('filename').textContent=source===demo?'Testmotiv · Abendrot':source?.name || 'Auf dem Display · '+kinds[player.kind]+(state.sd?(state.onCard?' · SD':' · Flash'):'')
-  $('filesize').textContent=(player.count>1?player.count+' Frames · ':'')+bytes(source?.size||data.length)
+  mediaInfo={kind:player.kind,count:player.count,size:data.length}
+  mediaLabels()
   function tick(first=false) {
     try {
       const delay=first || !state.paused ? player.next()*100/state.speed : 60
@@ -707,7 +740,7 @@ async function refresh(force=false) {
   } catch(e) {
     status(false)
     if(!source && !current) await select(demo)
-    if(!$('login').open) note('Keine Verbindung. Prüfe die Adresse unter QR am Display.',true)
+    if(!$('login').open) note(tr.disconnected,true)
   } finally { refreshing=false }
 }
 async function setting(id,n) {
@@ -762,7 +795,7 @@ $('assistant').ontoggle=()=>{if(!$('assistant').open)hideSecret()}
 $('haSecret').onclick=()=>$('haSecret').select()
 $('token').onclick=async()=>{
   const remove=!!state.automation
-  if(remove && !confirm('Home Assistant den Zugriff entziehen?')) return
+  if(remove && !confirm(tr.revokeHa)) return
   $('token').disabled=true
   hideSecret()
   try {
@@ -779,8 +812,8 @@ $('token').onclick=async()=>{
 }
 $('package').onclick=async()=>{
   try{
-    const response=await fetch('/cyd.yaml')
-    if(!response.ok)throw Error('Paket nicht verfügbar.')
+    const response=await fetch('/cyd.yaml').catch(()=>{throw Error(tr.packageFail)})
+    if(!response.ok)throw Error(tr.packageFail)
     let data=await response.text()
     if($('useIP').checked || !state.mdns)data=data.replaceAll('cyd-display.local',state.lan)
     const a=document.createElement('a')
@@ -791,7 +824,7 @@ $('package').onclick=async()=>{
   }catch(e){note(e.message,true,'haFeedback')}
 }
 async function logout(all){
-  if(all && !confirm('Alle Browser im Heimnetz abmelden?'))return
+  if(all && !confirm(tr.logoutAll))return
   try{
     await request('session',all?'all':'logout')
     location.reload()
@@ -808,7 +841,7 @@ async function login(value){
   try {
     await request('session','login='+value)
     await refresh(true)
-    if($('login').open)note('Anmeldung prüfen. Sind Cookies erlaubt?',true,'authMessage')
+    if($('login').open)note(tr.cookies,true,'authMessage')
   }catch(e){
     if(!$('login').open)$('login').showModal()
     note(e.message,true,'authMessage')
@@ -821,17 +854,17 @@ async function login(value){
 $('auth').onsubmit=e=>{e.preventDefault();login($('access').value)}
 window.addEventListener('hashchange',()=>{const pin=takeCode();if(pin)login(pin)})
 async function wifi(body) {
-  note('Speichere …',false,'wifiFeedback')
+  note(tr.saving,false,'wifiFeedback')
   try {
     await request('wifi',body)
     $('wifi').reset()
     setupDismissed=body!=='-'
-    note(body==='-'?'Heimnetz entfernt.':'Gespeichert. Die Verbindung kann kurz aussetzen.',false,'wifiFeedback')
+    note(body==='-'?tr.forgotten:tr.saved,false,'wifiFeedback')
     setTimeout(refresh,2500)
   } catch(e) { note(e.message,true,'wifiFeedback') }
 }
 $('wifi').onsubmit=e=>{e.preventDefault();wifi($('ssid').value+'\n'+$('key').value)}
-$('forget').onclick=()=>{if(confirm('Heimnetz und alle Zugänge entfernen?'))wifi('-')}
+$('forget').onclick=()=>{if(confirm(tr.removeWifi))wifi('-')}
 
 function send(data) {
   return new Promise((resolve,reject)=>{
@@ -843,10 +876,10 @@ function send(data) {
     xhr.upload.onprogress=e=>{
       const n=Math.floor(100*e.loaded/data.length)
       $('progress').value=n
-      $('sendText').textContent=n===100?'Prüfe Datei …':'Übertrage · '+n+' %'
+      $('sendText').textContent=n===100?tr.checking:tr.transferring+n+' %'
     }
-    xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.responseText||'Upload fehlgeschlagen.'))
-    xhr.onerror=xhr.ontimeout=()=>reject(Error('Verbindung unterbrochen. Bitte Gerät prüfen.'))
+    xhr.onload=()=>xhr.status===200?resolve():reject(Error(xhr.responseText||tr.uploadFail))
+    xhr.onerror=xhr.ontimeout=()=>reject(Error(tr.interrupted))
     xhr.send(data)
   })
 }
@@ -855,13 +888,13 @@ $('send').onclick=async()=>{
   uploading=true
   $('progress').hidden=false
   $('progress').value=0
-  $('sendText').textContent='Prüfe Speicher …'
+  $('sendText').textContent=tr.checkSpace
   note();update()
   try {
     const s=await (await request('status')).json()
-    if (s.mode) throw Error('Bitte zuerst den Medienmodus auswählen.')
-    if (s.limit<packed.length) throw Error('Zu wenig Platz für die temporäre Datei.')
-    if (s.rotation!==state.rotation) throw Error('Rotation wurde geändert. Bitte nochmals senden.')
+    if (s.mode) throw Error(tr.mediaFirst)
+    if (s.limit<packed.length) throw Error(tr.noSpace)
+    if (s.rotation!==state.rotation) throw Error(tr.rotated)
     await send(packed)
     current=packed
     packed=source=null
@@ -869,7 +902,7 @@ $('send').onclick=async()=>{
     state.size=current.length
     state.onCard=state.sd
     show(current)
-    note(state.power?'Erfolgreich auf dem Display gespeichert.':'Gespeichert. Das Display ist ausgeschaltet.')
+    note(state.power?tr.uploaded:tr.screenOff)
   } catch(e) { note(e.message,true) }
   finally { uploading=false; $('progress').hidden=true; update(); refresh() }
 }

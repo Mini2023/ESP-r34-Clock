@@ -15,12 +15,13 @@ assert log.count('[HTTP] rejected') == 2
 assert log.count('[HTTP] committed') == 3
 assert '[TEST] TFT readback f800 07e0 001f' in log
 statuses = [json.loads(row) for row in re.findall(r'\[TEST\] (\{.*\})', log)]
+assert statuses and all(s['lang'] in ('en', 'de') and 'apPassword' not in s for s in statuses)
 assert [s['kind'] for s in statuses[1:4]] == [1, 2, 2]
 assert statuses[2]['crc'] == statuses[3]['crc']
 assert statuses[4]['paused'] and statuses[4]['speed'] == 125
 assert statuses[-1]['frames'] == 16 and not statuses[-1]['fault']
 assets = (root / '.pio/build/cyd/generated/assets.h').read_text()
-paths = dict(Page='/', App='/app.js', Codec='/codec.js', Css='/style.css', Font='/sans.woff',
+paths = dict(Page='/', App='/app.js', I18n='/i18n.js', Codec='/codec.js', Css='/style.css', Font='/sans.woff',
              HomeAssistant='/cyd.yaml', Actors='/actors.js', Faces='/faces.js', License='/FONT-LICENSE.txt')
 for name, path in paths.items():
     text = re.search(r'char ' + name + r'\[\] = \{([^}]+)\}', assets)[1]

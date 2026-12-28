@@ -176,6 +176,15 @@ int configure(const char* body) {
         ++state.revision;
         return 200;
     }
+    if (!strncmp(body, "lang=", 5)) {
+        if (strcmp(value, "en") && strcmp(value, "de")) return 400;
+        if (!strcmp(value, ui::language())) return 200;
+        if (device.nvs.putString("lang", value) != 2) return 500;
+        ui::german() = !strcmp(value, "de");
+        ++state.revision;
+        if (active() == Media && !device.current.size) reloadDisplay();
+        return 200;
+    }
     if (!strncmp(body, "date=", 5)) return choice(value, "date", 1, state.date);
     if (!strncmp(body, "night=", 6)) {
         rhythm::Schedule schedule;
@@ -262,24 +271,25 @@ void status(char* out, size_t size) {
     const auto& n = state.night;
     const time_t t = time(nullptr);
     // City, place and counter target are allowlisted. Never expose provider credentials.
-    snprintf(
-        out, size,
-        "\"date\":%u,\"night\":{\"enabled\":%u,\"start\":%u,\"end\":%u,\"level\":%u,\"active\":%u},"
-        "\"mode\":%u,\"style\":%u,\"pack\":%u,\"metric\":%u,\"fahrenheit\":%u,\"showStamp\":%u,"
-        "\"uptime\":%lu,\"seconds\":%u,\"utc\":%u,\"twelve\":%u,\"epoch\":%lu,\"ntp\":%u,"
-        "\"city\":\"%s\",\"weather\":{\"state\":%u,\"place\":\"%s\",\"stamp\":%u,\"temp\":%d,"
-        "\"wind\":%u,\"humidity\":%u,\"code\":%u,\"day\":%u},"
-        "\"timer\":{\"focus\":%u,\"rest\":%u,\"break\":%u,\"phase\":%u,\"ms\":%u,\"duration\":%u,"
-        "\"finish\":%u},"
-        "\"counter\":{\"source\":%u,\"target\":\"%s\",\"state\":%u,\"value\":%u,\"stamp\":%u},"
-        "\"usb\":{\"online\":%u,\"cpu\":%u,\"ram\":%u,\"gpu\":%d}",
-        state.date, n.enabled, n.start, n.end, n.level, n.active(rhythm::slot(t, o.utc)), o.mode,
-        unsigned(state.style), unsigned(state.pack), state.metric, state.fahrenheit, state.showStamp,
-        (unsigned long)millis(), o.seconds, o.utc, o.twelve, validTime(t) ? (unsigned long)t : 0UL,
-        ntp.load(), o.city, unsigned(weatherStatus()), w.place, w.stamp, w.temperature, w.wind,
-        w.humidity, w.code, w.day, timer.minutes[0], timer.minutes[1], timer.rest,
-        unsigned(timer.phase), timer.remaining, timer.duration, timer.celebration,
-        unsigned(state.counter.source), state.counter.target, unsigned(counterStatus()),
-        state.counterValue, state.counterStamp, pc.online, pc.cpu, pc.ram, pc.online ? pc.gpu : -1);
+    snprintf(out, size,
+             "\"lang\":\"%s\",\"date\":%u,\"night\":{\"enabled\":%u,\"start\":%u,\"end\":%u,\"level\":%"
+             "u,\"active\":%u},"
+             "\"mode\":%u,\"style\":%u,\"pack\":%u,\"metric\":%u,\"fahrenheit\":%u,\"showStamp\":%u,"
+             "\"uptime\":%lu,\"seconds\":%u,\"utc\":%u,\"twelve\":%u,\"epoch\":%lu,\"ntp\":%u,"
+             "\"city\":\"%s\",\"weather\":{\"state\":%u,\"place\":\"%s\",\"stamp\":%u,\"temp\":%d,"
+             "\"wind\":%u,\"humidity\":%u,\"code\":%u,\"day\":%u},"
+             "\"timer\":{\"focus\":%u,\"rest\":%u,\"break\":%u,\"phase\":%u,\"ms\":%u,\"duration\":%u,"
+             "\"finish\":%u},"
+             "\"counter\":{\"source\":%u,\"target\":\"%s\",\"state\":%u,\"value\":%u,\"stamp\":%u},"
+             "\"usb\":{\"online\":%u,\"cpu\":%u,\"ram\":%u,\"gpu\":%d}",
+             ui::language(), state.date, n.enabled, n.start, n.end, n.level,
+             n.active(rhythm::slot(t, o.utc)), o.mode, unsigned(state.style), unsigned(state.pack),
+             state.metric, state.fahrenheit, state.showStamp, (unsigned long)millis(), o.seconds, o.utc,
+             o.twelve, validTime(t) ? (unsigned long)t : 0UL, ntp.load(), o.city,
+             unsigned(weatherStatus()), w.place, w.stamp, w.temperature, w.wind, w.humidity, w.code,
+             w.day, timer.minutes[0], timer.minutes[1], timer.rest, unsigned(timer.phase),
+             timer.remaining, timer.duration, timer.celebration, unsigned(state.counter.source),
+             state.counter.target, unsigned(counterStatus()), state.counterValue, state.counterStamp,
+             pc.online, pc.cpu, pc.ram, pc.online ? pc.gpu : -1);
 }
 } // namespace modes

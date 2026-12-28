@@ -1,10 +1,11 @@
+import {tr} from './i18n.js'
 // CYD1. All words are little endian. Bytes 4..7 contain the CRC of bytes 8..end.
 const requireValid = condition => {
-  if (!condition) throw Error('Die Bilddatei ist beschädigt oder wird nicht unterstützt.')
+  if (!condition) throw Error(tr.corrupt)
 }
 const limit = (w,h,max) => {
   requireValid(w && h)
-  if (w*h > max || Math.max(w,h)>8192) throw Error('Die Auflösung der Quelldatei ist zu hoch.')
+  if (w*h > max || Math.max(w,h)>8192) throw Error(tr.tooLarge)
 }
 export function crc32(bytes) {
   let crc = -1
@@ -128,7 +129,7 @@ export function* gif(bytes) {
     const map=palette(f) || global
     requireValid(map)
     work+=width*height
-    if (frames>=1500 || work>120_000_000) throw Error('Das GIF enthält zu viele Bilddaten.')
+    if (frames>=1500 || work>120_000_000) throw Error(tr.tooMuch)
     const minimum=byte(), indices=lzw(blocks(),minimum,width*height)
     if (!frames++) clear(0,0,w,h)
     const patch=screen.getImageData(x,y,width,height)
@@ -240,14 +241,14 @@ export async function encode(source,mode,vertical,active=()=>true) {
     kind=4
     frames=[{image:source,delay:0}]
   } else {
-    if (source.size>32*1024*1024) throw Error('Quelldateien dürfen höchstens 32 MiB groß sein.')
+    if (source.size>32*1024*1024) throw Error(tr.fileSize)
     const bytes=new Uint8Array(await source.arrayBuffer())
     kind=bytes[0]===71 ? 3 : bytes[0]===137 ? 2 : 1
     if (kind===3) frames=gif(bytes)
     else {
       checkStill(bytes,kind)
       try { bitmap=await createImageBitmap(new Blob([bytes],{type:kind===2?'image/png':'image/jpeg'})) }
-      catch { throw Error('Das Bild konnte nicht dekodiert werden.') }
+      catch { throw Error(tr.decode) }
       frames=[{image:bitmap,delay:0}]
     }
   }
@@ -258,7 +259,7 @@ export async function encode(source,mode,vertical,active=()=>true) {
   const word=value=>{view.setUint16(off,value,true); off+=2}
   const capacity=n=>{
     if(off+n<=buf.length)return
-    if(off+n>32*1024*1024)throw Error('Das aufbereitete GIF überschreitet 32 MiB.')
+    if(off+n>32*1024*1024)throw Error(tr.gifSize)
     const larger=new Uint8Array(buf.length*2)
     larger.set(buf)
     buf=larger

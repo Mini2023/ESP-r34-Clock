@@ -1,6 +1,7 @@
+import {tr,lang,format} from './i18n.js'
 import {actors} from './actors.js'
 
-const labels=['Tippen und PLZ eingeben','Heim-WLAN verbinden','Uhr synchronisieren','Aktualisiere …','','Ort nicht gefunden','Abruf fehlgeschlagen','Zu wenig Speicher']
+const labels=()=>[tr.postcode,tr.joinHome,tr.setClock,tr.updating,'',tr.placeFail,tr.fetchFail,tr.noMemory]
 const pad=n=>String(n).padStart(2,'0')
 const ink='#101821', gold='#ffd76f'
 const colors=['#191d49','#aae5a4','#ffe3c6','#a5a2a5','#102d63','#b5e3ff','#fff']
@@ -21,7 +22,7 @@ function unpackHarbor(data,start){
         offset++
         for(let j=0;j<=(value>>4);j++)pixels.push(value&15)
       }
-      if(pixels.length!==end)throw Error('Fehler in der Hafenszene')
+      if(pixels.length!==end)throw Error(tr.harborError)
     }
     return pixels
   })
@@ -40,10 +41,10 @@ function unpackHarbor(data,start){
 export async function loadSigns() {
   try {
     const response=await fetch('/atlas.bin',{signal:AbortSignal.timeout(12000)})
-    if(!response.ok) throw Error('Figuren fehlen')
+    if(!response.ok) throw Error(tr.missing)
     const data=new DataView(await response.arrayBuffer())
     const count=data.getUint32(0,true)/4-1
-    if(count!==44)throw Error('Figuren fehlen')
+    if(count!==44)throw Error(tr.missing)
     // As on the ESP32, the first occurrence of a pose is compressed in full.
     // Later costumes keep a palette and the pixel runs that change.
     harbors=unpackHarbor(data,data.getUint32(count*4,true))
@@ -54,10 +55,10 @@ export async function loadSigns() {
       if(bytes[0]){
         const stream=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate'))
         const raw=new Uint8Array(await new Response(stream).arrayBuffer())
-        if(raw.length!==5634)throw Error('Figur unvollständig')
+        if(raw.length!==5634)throw Error(tr.incomplete)
         return raw
       }
-      if(bytes.length<131||bytes[1]>=id)throw Error('Pose fehlt')
+      if(bytes.length<131||bytes[1]>=id)throw Error(tr.pose)
       const raw=(await decoded[bytes[1]]).slice()
       if(bytes[2]){
         raw[0]=47-raw[0]
@@ -68,7 +69,7 @@ export async function loadSigns() {
       for(let i=131;i<bytes.length;){
         const index=data.getUint16(start+i,true),len=bytes[i+2]
         i+=3
-        if(!len||i+len>bytes.length)throw Error('Figur unvollständig')
+        if(!len||i+len>bytes.length)throw Error(tr.incomplete)
         raw.set(bytes.subarray(i,i+len),258+index)
         i+=len
       }
@@ -115,14 +116,14 @@ function figure(g,digit,d,pack,left,top,width,height,ms,offset=0){
   g.putImageData(image,left,top)
 }
 function weatherText(code,day) {
-  if(code===0) return day?'Sonnig':'Klar'
-  if(code<4) return ['','Fast klar','Wolkig','Bedeckt'][code]
-  if(code===45||code===48) return 'Nebel'
-  if(code>=51&&code<=57) return 'Nieselregen'
-  if(code>=61&&code<=67) return 'Regen'
-  if(code>=71&&code<=77||code===85||code===86) return 'Schnee'
-  if(code>=95) return 'Gewitter'
-  return code>=80&&code<=82?'Schauer':'Wechselhaft'
+  if(code===0) return day?tr.sunny:tr.clear
+  if(code<4) return ['',tr.fair,tr.cloudy,tr.overcast][code]
+  if(code===45||code===48) return tr.fog
+  if(code>=51&&code<=57) return tr.drizzle
+  if(code>=61&&code<=67) return tr.rain
+  if(code>=71&&code<=77||code===85||code===86) return tr.snow
+  if(code>=95) return tr.storm
+  return code>=80&&code<=82?tr.showers:tr.mixed
 }
 const glyph=rows=>rows.map(r=>r.toString(2).padStart(5,'0'))
 const signsText={
@@ -130,7 +131,7 @@ const signsText={
   L:glyph([16,16,16,16,16,16,31]), S:glyph([15,16,16,14,1,1,30]), '!':glyph([4,4,4,4,4,0,4])
 }
 const badges=[glyph([4,4,21,31,14,10,17]),glyph([0,10,31,31,14,4,0])]
-const clocks=['Europe/Berlin','UTC'].map(timeZone=>new Intl.DateTimeFormat('de-DE',{timeZone,weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',hourCycle:'h23',minute:'2-digit',second:'2-digit'}))
+const clocks=['en-GB','de-DE'].map(locale=>['Europe/Berlin','UTC'].map(timeZone=>new Intl.DateTimeFormat(locale,{timeZone,weekday:'short',day:'2-digit',month:'2-digit',hour:'2-digit',hourCycle:'h23',minute:'2-digit',second:'2-digit'})))
 export function countdown(timer,elapsed) {
   const ms=timer.ms-(timer.phase===1?elapsed:0)
   const ended=timer.phase===1 && ms<=0
@@ -143,7 +144,8 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
   const g=canvas.getContext('2d',{willReadFrequently:true})
   const rect=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(Math.floor(x),Math.floor(y),w,h)}
   const circle=(c,x,y,r)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,Math.PI*2);g.fill()}
-  const parts=t=>Object.fromEntries(clocks[+s.utc].formatToParts(new Date(t*1000)).map(p=>[p.type,p.value]))
+  const parts=t=>Object.fromEntries(clocks[+(lang==='de')][+s.utc].formatToParts(new Date(t*1000)).map(p=>[p.type,p.value]))
+  const date=d=>lang==='de'?d.day+'.'+d.month+'.':d.day+'/'+d.month
   const when=parts(epoch)
   const hour=+when.hour
   const phase=s.harborPreview??(!epoch?1:hour<6||hour>=21?3:hour<9?0:hour<17?1:2)
@@ -169,29 +171,29 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
     }))
   }
   rect(bg,0,0,w,h)
-  if(!signs){text(signsUnavailable?'Vorschau lädt erneut …':'Lade Figuren …',14,y);return}
+  if(!signs){text(signsUnavailable?tr.retry:tr.loading,14,y);return}
   if(s.mode>=3) {
     const hr=s.twelve?pad(Number(when.hour)%12||12):when.hour
     let digits=epoch?hr+when.minute:'----',label,footer,finish=0,word='',split=0
     if(s.mode===4){
       const t=countdown(s.timer,elapsed)
       digits=pad(Math.floor(t.seconds/60))+pad(t.seconds%60)
-      label=s.timer.break?'Erholung':'Fokus'
-      footer=['▶   Fokus starten','Ⅱ   Anhalten','▶   Fortsetzen',
-              s.timer.break?'Bereit für Fokus':'Fokus geschafft!'][t.phase]
+      label=s.timer.break?tr.rest:tr.focus
+      footer=['▶   '+tr.focusStart,'Ⅱ   '+tr.stop,'▶   '+tr.resume,
+              s.timer.break?tr.readyFocus:tr.focusDone][t.phase]
       finish=t.finish
       if(t.phase===3){
-        word=s.timer.break?'LOS!':'TOP!'
+        word=s.timer.break?tr.breakSign:tr.focusSign
         digits=s.timer.break?'1359':'0247'
-        label=s.timer.break?'Pause geschafft!':'Fokus geschafft!'
-        footer=(s.timer.break?'Fokus starten   '+s.timer.focus:'Pause starten   '+s.timer.rest)+' min'
+        label=s.timer.break?tr.restDone:tr.focusDone
+        footer=(s.timer.break?tr.focusStart+'   '+s.timer.focus:tr.breakStart+'   '+s.timer.rest)+' min'
       }
     }else if(s.mode===5){
       const c=s.counter
       digits=c.stamp?String(c.value):'----'
-      label=['Live-Counter','GitHub Stars','Bitcoin / '+c.target,'YouTube Abos','Twitch Follower'][c.source]
-      const status=['Quelle im Dashboard wählen','Offline','Uhr synchronisieren','Aktualisiere …',
-                    c.source===2?'mempool.space':c.target,'Nicht gefunden','Abruf fehlgeschlagen','Zu wenig Speicher'][c.state]
+      label=[tr.live,tr.stars,'Bitcoin / '+c.target,tr.subs,tr.followers][c.source]
+      const status=[tr.pickCounter,tr.offline,tr.setClock,tr.updating,
+                    c.source===2?'mempool.space':c.target,tr.missingSource,tr.fetchFail,tr.noMemory][c.state]
       const at=parts(c.stamp)
       footer=c.stamp&&s.showStamp?status.slice(0,19)+'  '+at.hour+':'+at.minute:status
     }else if(s.mode===6){
@@ -203,7 +205,7 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
         digits+=hasGpu?pad(gpu):'--'
       }
       label='RAM   %'
-      footer=!online?'Warte auf PC-Daten':ram?
+      footer=!online?tr.pcWait:ram?
         'CPU  '+cpu+' %     GPU  '+(hasGpu?gpu+' %':'--'):'RAM   '+s.usb.ram+' %'
     }
     const wide=w===320, music=s.mode===7, margin=wide?16:12
@@ -301,7 +303,7 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
         rect('#fff',x-28+i,ty+9+j*3+Math.floor((i+2)**2/26),1,2)
       g.textBaseline='middle';g.textAlign='center';g.fillStyle=ink
       g.font='680 15px Studio,sans-serif'
-      g.fillText('Spotify',x+11,ty+13)
+      g.fillText(tr.spotify,x+11,ty+13)
       if(art){
         const l=x-size/2,t=mid-size/2
         board(l-4,t-4,size+8,size+8)
@@ -334,9 +336,9 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
         rect('#ced0ce',17,info+38,w-34,3)
         rect(accent,17,info+38,Math.floor((w-34)*pos),3)
       }else{
-        const labels=['Im Dashboard verbinden','Heim-WLAN verbinden','Uhr synchronisieren','Verbinde …',
-          'In Spotify Musik starten','','Zugriff verweigert','Spotify-Limit erreicht','Verbindung fehlgeschlagen',
-          'Erneut verbinden','Speicherfehler','Zu wenig Speicher']
+        const labels=[tr.link,tr.joinHome,tr.setClock,tr.connecting,
+          tr.musicPlay,'',tr.forbidden,tr.musicLimit,tr.connectionFail,
+          tr.reconnect,tr.storageFail,tr.noMemory]
         g.fillText(labels[p.state],x,info+23,w-36)
       }
       const bw=Math.floor((w-32)/3),bt=h-(wide?48:64),bh=wide?38:46
@@ -396,8 +398,8 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
       return
     }
     if(!epoch||s.date||s.twelve){
-      const detail=epoch?[(s.date?when.weekday.slice(0,2)+'   '+when.day+'.'+when.month+'.':''),
-          s.twelve?(hour<12?'AM':'PM'):''].filter(Boolean).join('   '):'Tippen › QR zum Stellen'
+      const detail=epoch?[(s.date?when.weekday.slice(0,lang==='de'?2:3)+'   '+date(when):''),
+          s.twelve?(hour<12?'AM':'PM'):''].filter(Boolean).join('   '):tr.tapSet
       g.font='600 13px Studio, sans-serif'
       const width=Math.ceil(g.measureText(detail).width)+20
       board(Math.floor(x-width/2),Math.floor(top/2)-12,width,22)
@@ -439,8 +441,8 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
       }
       else if(code>=45){block(-5,6,11,1,'#7788a0');block(-3,8,10,1,'#7788a0')}
     }
-    text(f.stamp?f.place:s.city||'Wetter',16,y-104)
-    if(!f.stamp)text(labels[f.state],15,y+50)
+    text(f.stamp?f.place:s.city||tr.weather,16,y-104)
+    if(!f.stamp)text(labels()[f.state],15,y+50)
     else{
       const d=parts(f.stamp),value=(s.fahrenheit?f.temp*0.18+32:f.temp/10).toFixed(1)
       const scale=value.length>5?2:value.length>4?3:4
@@ -456,9 +458,9 @@ export function paint(canvas,s,epoch,ms=performance.now(),elapsed=0) {
       g.fillStyle=ink;g.font='600 13px Studio,sans-serif'
       g.fillText(s.fahrenheit?'F':'C',l+14,y+14)
       text(weatherText(f.code,f.day),22,y+49)
-      text('Wind '+f.wind+' km/h    Feuchte '+f.humidity+'%',14,y+71)
-      text('Stand '+d.day+'.'+d.month+'.  '+d.hour+':'+d.minute,14,y+88)
-      text(labels[f.state],14,y+104)
+      text(format(tr.wind,f.wind,f.humidity),14,y+71)
+      text(tr.updated+date(d)+'  '+d.hour+':'+d.minute,14,y+88)
+      text(labels()[f.state],14,y+104)
     }
     text('Open-Meteo',9,y+115)
   }

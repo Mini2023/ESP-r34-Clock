@@ -88,8 +88,6 @@ inline void badge(TFT_eSPI& lcd, int cx, int cy, int id) {
     }
 }
 inline void launcher(TFT_eSPI& lcd, const Layout& l, const theme::Colors& c) {
-    static const char* const names[] = {"Pixeluhr", "Wetter",  "Pomodoro", "Counter",
-                                        "USB",      "Spotify", "Medien"};
     int cols = l.columns(), step = l.tileHeight();
     for (int i = 0; i < modes::ModeCount; ++i) {
         int col = i % cols, count = l.rowSize(i / cols);
@@ -99,7 +97,7 @@ inline void launcher(TFT_eSPI& lcd, const Layout& l, const theme::Colors& c) {
         theme::board(lcd, x, y, w, h, active ? c.accent : TFT_WHITE);
         badge(lcd, x + w / 2, y + (h - 18) / 2, i);
         lcd.setTextColor(active ? TFT_WHITE : theme::Ink);
-        lcd.drawCentreString(names[i], x + w / 2, y + h - 24, 2);
+        lcd.drawCentreString(ui::tiles[i](), x + w / 2, y + h - 24, 2);
         if (active) theme::star(lcd, x + w - 12, y + 11, theme::Gold);
     }
 }

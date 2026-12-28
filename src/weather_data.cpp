@@ -52,12 +52,14 @@ bool placeUrl(const char* query, char* out, size_t capacity) {
     // Passing the suffix inside "name" can return no hits or select a region.
     if (const char* comma = strrchr(query, ',')) {
         const char* suffix = comma + 1;
-        while (*suffix == ' ') ++suffix;
+        while (*suffix == ' ')
+            ++suffix;
         if (end - suffix == 2 && letter(suffix[0]) && letter(suffix[1])) {
             country[0] = char(std::toupper(suffix[0]));
             country[1] = char(std::toupper(suffix[1]));
             end = comma;
-            while (end > query && end[-1] == ' ') --end;
+            while (end > query && end[-1] == ' ')
+                --end;
             if (end - query < 2) return false;
         }
     }
@@ -75,8 +77,8 @@ bool placeUrl(const char* query, char* out, size_t capacity) {
     encoded[n] = 0;
     int len = snprintf(out, capacity,
                        "https://geocoding-api.open-meteo.com/v1/search?name=%s"
-                       "&count=1&language=de&format=json%s%s",
-                       encoded, country[0] ? "&countryCode=" : "", country);
+                       "&count=1&language=%s&format=json%s%s",
+                       encoded, ui::language(), country[0] ? "&countryCode=" : "", country);
     return len > 0 && size_t(len) < capacity;
 }
 
@@ -120,16 +122,16 @@ bool parseForecast(const char* json, Forecast& data) {
 }
 
 const char* description(int code, bool day) {
-    if (code == 0) return day ? "Sonnig" : "Klar";
-    if (code == 1) return "Fast klar";
-    if (code == 2) return "Wolkig";
-    if (code == 3) return "Bedeckt";
-    if (code == 45 || code == 48) return "Nebel";
-    if (code >= 51 && code <= 57) return "Nieselregen";
-    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return "Schnee";
-    if (code >= 95) return "Gewitter";
-    if (code >= 80 && code <= 82) return "Schauer";
-    if (code >= 61 && code <= 67) return "Regen";
-    return "Wechselhaft";
+    if (code == 0) return day ? ui::sunny() : ui::clear();
+    if (code == 1) return ui::fair();
+    if (code == 2) return ui::cloudy();
+    if (code == 3) return ui::overcast();
+    if (code == 45 || code == 48) return ui::fog();
+    if (code >= 51 && code <= 57) return ui::drizzle();
+    if ((code >= 71 && code <= 77) || code == 85 || code == 86) return ui::snow();
+    if (code >= 95) return ui::storm();
+    if (code >= 80 && code <= 82) return ui::showers();
+    if (code >= 61 && code <= 67) return ui::rain();
+    return ui::mixed();
 }
 } // namespace modes

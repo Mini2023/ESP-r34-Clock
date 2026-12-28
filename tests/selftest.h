@@ -136,6 +136,7 @@ void task(void*) {
     exchange("/api/status");
     get("/", 1000);
     get("/app.js", 2000);
+    get("/i18n.js", 1000);
     get("/actors.js", 100);
     get("/atlas.bin", modes::SignBytes);
     get("/faces.js", 500);

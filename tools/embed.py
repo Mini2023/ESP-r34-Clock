@@ -4,39 +4,35 @@ from pathlib import Path
 import gzip
 import os
 import re
-import secrets
 
 root = Path(env["PROJECT_DIR"])
 out = Path(env.subst("$BUILD_DIR")) / "generated"
 out.mkdir(parents=True, exist_ok=True)
 env.Append(CPPPATH=[str(out)])
-# Optional separate build credentials per unit. The original single-board
-# build keeps its password, including after upgrading firmware.
+# Public images never read a local key. Only an explicitly named private
+# unit can seed a new device from its existing per-unit file.
 unit = os.environ.get("CYD_UNIT", "")
-if unit and not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}",unit):
-    raise ValueError("Invalid CYD_UNIT")
-secret = root / ".secrets" / (f"unit-{unit}.txt" if unit else "ap-password.txt")
-if not secret.exists():
-    secret.parent.mkdir(exist_ok=True, mode=0o700)
-    alphabet = "23456789abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ"
-    with secret.open("x") as f:
-        secret.chmod(0o600)
-        f.write("".join(secrets.choice(alphabet) for _ in range(14)) + "\n")
-key = secret.read_text().strip()
-if not re.fullmatch(r"[a-zA-Z0-9._-]{12,63}", key):
-    raise ValueError("Invalid device password")
+key = ""
+if unit:
+    if not re.fullmatch(r"[a-zA-Z0-9_-]{1,32}", unit):
+        raise ValueError("Invalid CYD_UNIT")
+    secret = root / ".secrets" / f"unit-{unit}.txt"
+    if secret.exists():
+        key = secret.read_text().strip()
+        if not re.fullmatch(r"[a-zA-Z0-9._-]{12,63}", key):
+            raise ValueError("Invalid device password")
 
 def write_if_changed(dest, text):
     if not dest.exists() or dest.read_text() != text:
         dest.write_text(text)
 
-write_if_changed(out / "access.h", '#pragma once\nconstexpr char AccessKey[] = "' + key + '";\n')
+write_if_changed(out / "unit.h", '#pragma once\nconstexpr char InitialKey[] = "' + key + '";\n')
 # TFT readback builds need extra flash for test code and samples. Use the
 # system font in those builds only. The production dashboard retains its WOFF.
 readback = any(os.getenv(flag) == "1" for flag in ("CYD_FACE_TEST", "CYD_SPOTIFY_TEST"))
 data = ["#pragma once"]
 for name, filename in [("Page", "index.html"), ("Css", "style.css"), ("App", "app.js"), ("Faces","faces.js"), ("Actors","actors.js"),
-                       ("HomeAssistant","cyd.yaml"), ("Codec", "codec.js"), ("Font", "sans.woff"), ("License", "FONT-LICENSE.txt")]:
+                       ("I18n", "i18n.js"), ("HomeAssistant","cyd.yaml"), ("Codec", "codec.js"), ("Font", "sans.woff"), ("License", "FONT-LICENSE.txt")]:
     buf = (root / "web" / filename).read_bytes()
     if readback and name == "Font":
         buf = b""

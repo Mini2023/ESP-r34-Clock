@@ -36,6 +36,7 @@ struct Device {
     std::mutex mutex;
     Settings settings;
     Network network;
+    char apPassword[64] = {}; // Set once at boot, never included in status.
     dashboard::Pairing pairing;
     uint32_t homeIP = 0;
     bool mdns = false;

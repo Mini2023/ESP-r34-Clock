@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f2">
+  <title>Install ESP-r34-Clock · Cheap Yellow Display</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <a class="brand" href="https://github.com/Mini2023/ESP-r34-Clock">
+      <svg viewBox="0 0 24 24" width="36" height="36" aria-hidden="true">
+        <path fill="currentColor" d="M5 2h4v2h6V2h4v2h2v2h2v4h-2v8h-2v2h2v2h-4v-2H7v2H3v-2h2v-2H3v-8H1V6h2V4h2z"/>
+        <path fill="#ffcc47" d="M7 6h10v2h2v8h-2v2H7v-2H5V8h2zM3 6h2v2H3zm16 0h2v2h-2z"/>
+        <path fill="currentColor" d="M11 8h2v4h3v2h-5z"/>
+      </svg>
+      ESP-r34-Clock
+    </a>
+    <nav aria-label="Project links">
+      <a href="https://github.com/Mini2023/ESP-r34-Clock/blob/main/README.md" aria-label="English README">English</a>
+      <a href="https://github.com/Mini2023/ESP-r34-Clock/blob/main/README.de.md" lang="de" aria-label="Deutsche Anleitung">Deutsch</a>
+      <a href="https://github.com/Mini2023/ESP-r34-Clock">GitHub ↗</a>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="title">
+      <div>
+        <a id="version" href="https://github.com/Mini2023/ESP-r34-Clock/releases">Firmware releases</a>
+        <h1 id="title">Flash your<br>pixel clock<span>.</span></h1>
+        <p>For the <strong>ESP32-2432S028R</strong> (CYD)<br>ILI9341 display · XPT2046 touch · 4 MiB flash</p>
+        <esp-web-install-button manifest="manifest.json">
+          <button slot="activate" type="button">
+            <svg width="22" height="22" viewBox="0 0 22 22" fill="currentColor" aria-hidden="true">
+              <path d="M9 1h4v9h3V8h3v3h-3v2h-3v3H9v-3H6v-2H3V8h3v2h3zM1 15h3v3h14v-3h3v6H1z"/>
+            </svg>
+            Install ESP-r34-Clock
+          </button>
+          <span slot="unsupported">Open this page in desktop Chrome or Edge to use Web Serial.</span>
+          <span slot="not-allowed">Open this installer over HTTPS to access your USB port.</span>
+        </esp-web-install-button>
+        <p id="loading" role="status"></p>
+        <noscript>Enable JavaScript in desktop Chrome or Edge to install.</noscript>
+        <p class="warning"><strong>Updating?</strong> Leave <strong>Erase device</strong> unchecked to keep your settings and media.</p>
+      </div>
+      <div class="scene">
+        <div class="clock">
+          <img src="hafennacht.png" width="320" height="240" alt="The clock face at 17:28 above a moonlit pixel harbor">
+        </div>
+      </div>
+    </section>
+
+    <ol aria-label="Installation steps">
+      <li><h2>Plug in your CYD</h2>Use a USB data cable. Close any serial monitor or USB helper.</li>
+      <li><h2>Click Install</h2>Use desktop Chrome or Edge, select the CYD’s serial port and confirm.</li>
+      <li><h2>Join the clock’s Wi-Fi</h2>On first boot, tap <strong>QR → Wi-Fi code</strong>. Scan it or enter the password shown on screen.</li>
+    </ol>
+  </main>
+  <footer>
+    <span>Powered by <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a></span>
+    <a href="https://github.com/Mini2023/ESP-r34-Clock/releases">Download binaries ↗</a>
+  </footer>
+  <script type="module">
+    const loading = document.querySelector('#loading')
+    loading.textContent = 'Loading installer…'
+    try {
+      const release = document.querySelector('#version')
+      const response = await fetch('manifest.json', {cache: 'no-cache'})
+      if (!response.ok) throw new Error('Manifest unavailable')
+      const {version} = await response.json()
+      release.textContent = 'Firmware v' + version
+      release.href += '/tag/v' + encodeURIComponent(version)
+      await import('./esp-web-tools/install-button.js')
+      loading.remove()
+    } catch {
+      loading.textContent = 'Installer unavailable. Reload the page or download the binaries below.'
+    }
+  </script>
+</body>
+</html>

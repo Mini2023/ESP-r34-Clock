@@ -49,7 +49,7 @@ void error() {
     device.fault = true;
     still = true;
     panel.fillScreen(TFT_BLACK);
-    message(panel.height() / 2, "Lesefehler - erneut hochladen", TFT_ORANGE);
+    message(panel.height() / 2, ui::readFail(), TFT_ORANGE);
     Serial.println("[LCD] media read failed");
 }
 } // namespace
@@ -95,22 +95,22 @@ static void emptyDisplay() {
     theme::star(panel, x + 24, y - 94, c.text);
     theme::star(panel, x, y - 94, theme::Gold);
     bool home = WiFi.isConnected();
-    theme::center(panel, y - 75, home ? "Dashboard im Heimnetz" : ApName, c.text, home ? 2 : 4);
+    theme::center(panel, y - 75, home ? ui::homeDash() : ApName, c.text, home ? 2 : 4);
     theme::board(panel, x - 98, y - 40, 196, 42, TFT_WHITE);
     theme::center(panel, y - 32, (home ? WiFi.localIP() : WiFi.softAPIP()).toString().c_str(),
                   theme::Ink, 4);
     if (home) {
         if (device.mdns) theme::center(panel, y + 15, dashboard::Local, c.text);
-        theme::center(panel, y + 38, "Antippen und QR waehlen", c.text);
+        theme::center(panel, y + 38, ui::tapQR(), c.text);
     } else {
-        theme::center(panel, y + 18, "Mit CYD-Display verbinden", c.text);
-        theme::center(panel, y + 38, "Heimnetz im Dashboard einrichten", c.text);
+        theme::center(panel, y + 18, ui::joinAp(), c.text);
+        theme::center(panel, y + 38, ui::setupWifi(), c.text);
     }
     theme::center(panel, y + 80,
-                  !device.mounted ? "Speicherfehler"
-                  : device.fault  ? "Datei defekt - neu hochladen"
-                  : device.sd     ? "SD bereit zum Upload"
-                                  : "Bereit zum Upload",
+                  !device.mounted ? ui::storage()
+                  : device.fault  ? ui::badFile()
+                  : device.sd     ? ui::sdReady()
+                                  : ui::ready(),
                   c.text);
 }
 

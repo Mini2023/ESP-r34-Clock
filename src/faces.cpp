@@ -164,11 +164,10 @@ void pixelFace(TFT_eSPI& lcd, const tm& t, bool valid, bool full, uint32_t ms) {
     if (full) {
         scene(lcd, pos);
         char detail[40] = {};
-        static const char* const days[] = {"So", "Mo", "Di", "Mi", "Do", "Fr", "Sa"};
         if (!valid)
-            strcpy(detail, "Tippen > QR zum Stellen");
+            strcpy(detail, ui::setClock());
         else if (state.date)
-            snprintf(detail, sizeof detail, "%s   %02d.%02d.%s", days[t.tm_wday], t.tm_mday,
+            snprintf(detail, sizeof detail, ui::dateFmt(), ui::days[t.tm_wday](), t.tm_mday,
                      t.tm_mon + 1,
                      !o.twelve        ? ""
                      : t.tm_hour < 12 ? "   AM"
@@ -219,7 +218,7 @@ void caption(TFT_eSPI& lcd, const char* text, int y, bool title) {
 }
 
 void finishFace(TFT_eSPI& lcd, bool full, uint32_t ms) {
-    // Four different cast members hold TOP! after focus and LOS! after rest.
+    // Reuse the TOP! artwork in English. German also has LOS! after a break.
     static constexpr uint8_t words[2][4][7] = {{{31, 4, 4, 4, 4, 4, 4},
                                                 {14, 17, 17, 17, 17, 17, 14},
                                                 {30, 17, 17, 30, 16, 16, 16},
@@ -236,23 +235,24 @@ void finishFace(TFT_eSPI& lcd, bool full, uint32_t ms) {
     pos.top = (lcd.height() - pos.height) / 2 - 6;
     if (full) {
         scene(lcd, pos);
-        caption(lcd, t.rest ? "Pause geschafft!" : "Fokus geschafft!", pos.top / 2, true);
+        caption(lcd, t.rest ? ui::restDone() : ui::focusDone(), pos.top / 2, true);
         const touch::FinishButton b(lcd.width(), lcd.height());
         board(lcd, b.left, b.top, b.w, b.h, Colors(state.style).accent);
         for (int j = -7; j <= 7; ++j)
             lcd.fillRect(b.left + 13, b.top + 19 + j, 11 - abs(j), 1, TFT_WHITE);
         char text[38];
-        snprintf(text, sizeof text, "%s starten   %u min", t.rest ? "Fokus" : "Pause",
+        snprintf(text, sizeof text, "%s   %u min", t.rest ? ui::startFocus() : ui::startRest(),
                  t.minutes[!t.rest]);
         center(lcd, b.top + 11, text, TFT_WHITE);
     }
-    figures(lcd, pos, t.rest ? "1359" : "0247", full, ms, t.celebration, words[t.rest]);
+    figures(lcd, pos, t.rest ? "1359" : "0247", full, ms, t.celebration, words[t.rest && ui::german()]);
 }
 
 void usbFace(TFT_eSPI& lcd, bool full, uint32_t ms) {
     const auto& pc = state.pc;
     const bool ram = state.metric == 1 || (pc.online && state.metric == 2 && (ms / 5000) % 2);
-    char digits[7] = "--", gpu[4] = "--", footer[40] = "Warte auf PC-Daten";
+    char digits[7] = "--", gpu[4] = "--", footer[40];
+    strcpy(footer, ui::waitPC());
     if (pc.online) {
         snprintf(digits, sizeof digits, "%02u", ram ? pc.ram : pc.cpu);
         if (pc.gpu >= 0) snprintf(gpu, sizeof gpu, "%02d", pc.gpu);
@@ -359,7 +359,7 @@ void spotifyFace(TFT_eSPI& lcd, bool full, uint32_t ms) {
                 lcd.fillRect(cx - 28 + i, y + 9 + j * 3 + (i + 2) * (i + 2) / 26, 1, 2, TFT_WHITE);
         }
         lcd.setTextColor(Ink);
-        lcd.drawCentreString("Spotify", cx + 11, y + 5, 2);
+        lcd.drawCentreString(ui::spotify, cx + 11, y + 5, 2);
         if (art) {
             int x = cx - size / 2, top = mid - size / 2;
             board(lcd, x - 4, top - 4, size + 8, size + 8, TFT_WHITE);
@@ -436,40 +436,30 @@ void deskFace(TFT_eSPI& lcd, Mode view, bool full, uint32_t ms) {
         if (t.phase == desk::Done) return finishFace(lcd, full, ms);
         unsigned seconds = t.seconds();
         snprintf(digits, sizeof digits, "%02u%02u", seconds / 60, seconds % 60);
-        snprintf(label, sizeof label, "%s", t.rest ? "Erholung" : "Fokus");
-        const char* status = t.phase == desk::Paused    ? ">   Fortsetzen"
-                             : t.phase == desk::Running ? "II   Anhalten"
-                                                        : ">   Fokus starten";
+        snprintf(label, sizeof label, "%s", t.rest ? ui::rest() : ui::focus());
+        const char* status = t.phase == desk::Paused    ? ui::go()
+                             : t.phase == desk::Running ? ui::pause()
+                                                        : ui::begin();
         snprintf(footer, sizeof footer, "%s", status);
     } else {
-        const char* names[] = {"Live-Counter", "GitHub Stars", "Bitcoin", "YouTube Abos",
-                               "Twitch Follower"};
         const auto& cfg = state.counter;
         if (cfg.source == desk::Bitcoin)
             snprintf(label, sizeof label, "Bitcoin / %s", cfg.target);
         else
-            strcpy(label, names[cfg.source]);
+            strcpy(label, ui::providers[cfg.source]());
         auto status = counterStatus();
-        const char* messages[] = {"Quelle im Dashboard waehlen",
-                                  "Offline",
-                                  "Uhr synchronisieren",
-                                  "Aktualisiere ...",
-                                  "",
-                                  "Nicht gefunden",
-                                  "Abruf fehlgeschlagen",
-                                  "Zu wenig Speicher"};
         if (state.counterStamp) {
             snprintf(digits, sizeof digits, "%u", state.counterValue);
             tm when;
             civil(state.counterStamp, state.opts.utc, when);
             const char* name = cfg.source == desk::Bitcoin ? "mempool.space" : cfg.target;
-            const auto* detail = status == Fresh ? name : messages[status];
+            const auto* detail = status == Fresh ? name : ui::counterState[status]();
             if (state.showStamp)
                 snprintf(footer, sizeof footer, "%.19s  %02d:%02d", detail, when.tm_hour, when.tm_min);
             else
                 snprintf(footer, sizeof footer, "%.29s", detail);
         } else
-            strcpy(footer, messages[status]);
+            strcpy(footer, ui::counterState[status]());
     }
     const int count = strlen(digits);
     full |= previousLength != count;
@@ -570,14 +560,6 @@ void placeText(TFT_eSPI& lcd, const char* text, int y) {
 
 void weatherFace(TFT_eSPI& lcd, DataState ws, bool full, uint32_t ms) {
     auto& w = state.weather;
-    const char* labels[] = {"Tippen und PLZ eingeben",
-                            "Heim-WLAN verbinden",
-                            "Uhr synchronisieren",
-                            "Aktualisiere ...",
-                            "",
-                            "Ort nicht gefunden",
-                            "Abruf fehlgeschlagen",
-                            "Zu wenig Speicher"};
     const int x = lcd.width() / 2, y = lcd.height() / 2;
     const Colors c(state.style);
     const uint16_t sky = state.style == Blue ? 0x02dd : c.bg;
@@ -596,10 +578,10 @@ void weatherFace(TFT_eSPI& lcd, DataState ws, bool full, uint32_t ms) {
     }
     figures(lcd, pos, pair, full, ms, 0, badges, sky);
     if (!full) return;
-    placeText(lcd, w.stamp ? w.place : state.opts.city[0] ? state.opts.city : "Wetter", y - 112);
+    placeText(lcd, w.stamp ? w.place : state.opts.city[0] ? state.opts.city : ui::weather(), y - 112);
     icon(lcd, x, y - 50, w.stamp ? w.code : 2, !w.stamp || w.day, sky);
     if (!w.stamp) {
-        center(lcd, y + 42, labels[ws], c.text);
+        center(lcd, y + 42, ui::weatherState[ws](), c.text);
     } else {
         char line[64];
         snprintf(line, sizeof line, "%.1f",
@@ -629,14 +611,14 @@ void weatherFace(TFT_eSPI& lcd, DataState ws, bool full, uint32_t ms) {
         lcd.setTextColor(Ink);
         lcd.drawString(state.fahrenheit ? "F" : "C", start + 10, y + 6, 2);
         center(lcd, y + 36, description(w.code, w.day), c.text, 4);
-        snprintf(line, sizeof line, "Wind %u km/h    Feuchte %u%%", w.wind, w.humidity);
+        snprintf(line, sizeof line, ui::wind(), w.wind, w.humidity);
         center(lcd, y + 63, line, c.text);
         tm when;
         civil(time_t(w.stamp), state.opts.utc, when);
-        snprintf(line, sizeof line, "Stand %02d.%02d.  %02d:%02d", when.tm_mday, when.tm_mon + 1,
-                 when.tm_hour, when.tm_min);
+        snprintf(line, sizeof line, ui::updated(), when.tm_mday, when.tm_mon + 1, when.tm_hour,
+                 when.tm_min);
         center(lcd, y + 80, line, c.text);
-        if (ws != Fresh) center(lcd, y + 96, labels[ws], c.text);
+        if (ws != Fresh) center(lcd, y + 96, ui::weatherState[ws](), c.text);
     }
     center(lcd, y + 111, "Open-Meteo", c.text, 1);
 }
@@ -665,7 +647,7 @@ void welcome(TFT_eSPI& lcd, bool full) {
         board(lcd, mid - 52, pos.top / 2 - 12, 104, 23, c.accent);
         center(lcd, pos.top / 2 - 9, "C Y D   Studio", TFT_WHITE);
         int y = pos.top + pos.height + pos.top / 2;
-        const char* hint = device.network.ssid[0] ? "Tippen   /   Wischen" : "Zum Einrichten  >  QR";
+        const char* hint = device.network.ssid[0] ? ui::swipe() : ui::setup();
         board(lcd, mid - 80, y - 12, 160, 23, TFT_WHITE);
         center(lcd, y - 9, hint, Ink);
     }

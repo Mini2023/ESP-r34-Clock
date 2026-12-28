@@ -9,7 +9,7 @@ async function test(){
     let medium=null, downloads=0, writes=[], errors=[], wifi=[], locked=false
     const page=await browser.newPage({viewport:{width:1440,height:920}})
     page.on('pageerror',err=>{errors.push(err);console.error(err)})
-    const state={mode:0,epoch:0,seconds:1,city:'',twelve:0,utc:0,ntp:0,weather:{state:0,stamp:0},size:0,crc:0,total:2752512,used:8192,limit:2678784,power:1,brightness:80,rotation:0,paused:0,speed:100,invert:0,ip:'192.168.4.1'}
+    const state={lang:'en',mode:0,epoch:0,seconds:1,city:'',twelve:0,utc:0,ntp:0,weather:{state:0,stamp:0},size:0,crc:0,total:2752512,used:8192,limit:2678784,power:1,brightness:80,rotation:0,paused:0,speed:100,invert:0,ip:'192.168.4.1'}
     Object.assign(state,{style:0,pack:0,date:0,night:{enabled:0,start:88,end:28,level:4,active:0},direct:1,automation:0,mdns:0,showStamp:1,metric:0,fahrenheit:0,uptime:5000})
     const saved=[]
     Object.assign(state,{items:0,item:0,cycle:0,
@@ -36,7 +36,7 @@ async function test(){
         if(['logout','all'].includes(data))return route.fulfill({body:'OK',headers:{'Set-Cookie':'cyd=; Max-Age=0; Path=/api'}})
         return route.fulfill({status:401,body:'Code abgelaufen'})
       }
-      if(locked && (await r.allHeaders()).cookie!=='cyd=test') return route.fulfill({status:401,body:'Gesperrt'})
+      if(locked && (await r.allHeaders()).cookie!=='cyd=test') return route.fulfill({status:401,headers:{'Content-Language':state.lang},body:'Gesperrt'})
       if(path==='/api/automation'){
         state.automation=r.postData()==='create'?1:0
         return route.fulfill({body:state.automation?'abcd'.repeat(8):'OK'})
@@ -69,7 +69,10 @@ async function test(){
       const data=r.postDataBuffer()
       if(path==='/api/mode'){
         const [k,v]=data.toString().split('=')
-        if(k==='spotify'){
+        if(k==='lang'){
+          assert(['en','de'].includes(v))
+          state.lang=v
+        }else if(k==='spotify'){
           commands.push(v)
           if(v==='toggle')state.spotify.playing=1-state.spotify.playing
         }else if(k==='night') {
@@ -114,6 +117,24 @@ async function test(){
     page.setDefaultTimeout(5000)
     await page.waitForSelector('#send:enabled')
     await page.evaluate(()=>document.fonts.ready)
+    const language=async lang=>{
+      await page.click('#lang button[lang="'+lang+'"]')
+      await page.waitForSelector('#lang button[lang="'+lang+'"][aria-pressed=true]:enabled')
+      assert.equal(state.lang,lang)
+      assert.equal(await page.getAttribute('html','lang'),lang)
+      assert(!await page.evaluate(()=>/\{[a-zA-Z]+\}|undefined/.test(document.body.innerHTML)))
+    }
+    assert.equal(await page.textContent('#sendText'),'Send to display')
+    assert.equal(await page.getAttribute('#zoom','aria-label'),'Enlarge preview')
+    await page.setViewportSize({width:320,height:844})
+    assert(await page.evaluate(()=>document.body.scrollWidth<=innerWidth))
+    await language('de')
+    assert.equal(await page.textContent('#sendText'),'Auf Display senden')
+    assert.equal(await page.textContent('#filename'),'Testmotiv · Abendrot')
+    await page.reload()
+    await page.waitForSelector('#lang button[lang="de"][aria-pressed=true]:enabled')
+    assert.equal(await page.getAttribute('#zoom','aria-label'),'Vorschau vergrößern')
+    await page.setViewportSize({width:1440,height:920})
     assert(await page.isVisible('#onboarding'))
     await page.click('#setupHome')
     await page.waitForSelector('#ssid:visible')
@@ -174,6 +195,9 @@ async function test(){
     }
     assert.equal(palettes.size,4)
     assert.equal(state.style,7)
+    await language('en')
+    assert.equal(await page.textContent('#previewTitle'),'Harbor · Night')
+    await language('de')
     await page.click('#daypart button:nth-child(4)')
     await page.click('#evening summary')
     await page.click('#nightEnabled')
@@ -242,6 +266,10 @@ async function test(){
     await page.waitForSelector('#fahrenheit button:last-child[aria-pressed=true]:enabled')
     assert.equal(state.fahrenheit,1)
     await page.fill('#city','Berlin')
+    await language('en')
+    assert.equal(await page.inputValue('#city'),'Berlin')
+    assert.equal(await page.textContent('#weatherState'),'Save a location to get weather updates.')
+    await language('de')
     await page.click('#saveCity')
     await page.waitForSelector('#clearCity:visible')
     assert((await page.textContent('#weatherState')).includes('Heimnetz'))
@@ -270,6 +298,9 @@ async function test(){
     await style(4)
     await page.waitForSelector('#toggleTimer[data-phase="3"]:enabled')
     assert.equal(await page.textContent('#toggleTimer'),'Pause starten')
+    await language('en')
+    assert.equal(await page.textContent('#toggleTimer'),'Start break')
+    await language('de')
     await page.screenshot({path:out+'finish.png',fullPage:true,animations:'disabled'})
     await page.click('#toggleTimer')
     await page.waitForSelector('#toggleTimer[data-rest="1"]:enabled')
@@ -283,6 +314,12 @@ async function test(){
       if(id!==2)await page.fill('#target',target)
       if(id===4)await page.fill('#clientId','client123')
       if(id>=3)await page.fill('#secret',id===3?'key123':'token123')
+      if(id===4){
+        await language('en')
+        assert.equal(await page.inputValue('#target'),target)
+        assert.equal(await page.inputValue('#secret'),'token123')
+        await language('de')
+      }
       await page.click('#saveCounter')
       await page.waitForSelector('#saveCounter:enabled')
       assert.equal(state.counter.source,id)
@@ -297,6 +334,9 @@ async function test(){
     await page.waitForSelector('#clearCounter',{state:'hidden'})
     assert.equal(state.counter.source,0)
     await mode(6)
+    await language('en')
+    assert.equal(await page.textContent('#usbHint'),'Receiving PC data.')
+    await language('de')
     assert.equal(await page.textContent('#cpu'),'4 %')
     assert.equal(await page.textContent('#ram'),'68 %')
     assert.equal(await page.textContent('#gpu'),'37 %')
@@ -324,6 +364,9 @@ async function test(){
     await mode(7)
     await style(7)
     assert(await page.isVisible('#musicStart'))
+    await language('en')
+    assert.equal(await page.textContent('#prepareLink'),'Prepare sign-in')
+    await language('de')
     await page.fill('#musicClient','a'.repeat(32))
     await page.click('#prepareLink')
     await page.waitForSelector('#authorize:visible')
@@ -499,6 +542,7 @@ async function test(){
     assert.equal(state.automation,0)
     await page.click('#logout')
     await page.waitForSelector('#login[open]')
+    assert.equal(await page.textContent('#auth button'),'Anmelden')
     await page.screenshot({path:out+'login.png'})
     await page.fill('#access','123456')
     await page.click('#auth button')

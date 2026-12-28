@@ -100,7 +100,7 @@ int main() {
             row(0, Dim, Nothing, Bright);
             row(1, RotateLeft, Nothing, RotateRight);
             row(2, Invert, OpenNight, OpenNight);
-            wide(3, OpenNetwork);
+            row(3, OpenNetwork, Language, Language);
             l.page = Schedule;
             row(0, EnableNight, SaveNight, SaveNight);
             row(1, StartEarlier, Nothing, StartLater);

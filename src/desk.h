@@ -1,4 +1,5 @@
 #pragma once
+#include "i18n.h"
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -64,10 +65,10 @@ struct Pomodoro {
     unsigned seconds() const { return (remaining + 999) / 1000; }
     const char* action() const { return phase == Done ? "next" : phase == Running ? "pause" : "start"; }
     const char* label() const {
-        return phase == Done      ? (rest ? "Fokus starten" : "Pause starten")
-               : phase == Running ? "Pause"
-               : phase == Paused  ? "Weiter"
-                                  : "Start";
+        return phase == Done      ? (rest ? ui::startFocus() : ui::startRest())
+               : phase == Running ? ui::hold
+               : phase == Paused  ? ui::resume()
+                                  : ui::start;
     }
 };
 
