@@ -21,14 +21,14 @@ assert statuses[4]['paused'] and statuses[4]['speed'] == 125
 assert statuses[-1]['frames'] == 16 and not statuses[-1]['fault']
 assets = (root / '.pio/build/cyd/generated/assets.h').read_text()
 paths = dict(Page='/', App='/app.js', Codec='/codec.js', Css='/style.css', Font='/sans.woff',
-             Actors='/actors.js', Faces='/faces.js', License='/FONT-LICENSE.txt')
+             HomeAssistant='/cyd.yaml', Actors='/actors.js', Faces='/faces.js', License='/FONT-LICENSE.txt')
 for name, path in paths.items():
     text = re.search(r'char ' + name + r'\[\] = \{([^}]+)\}', assets)[1]
     buf = bytes(map(int, text.strip().rstrip(',').split(',')))
     assert f'GET {path} {len(buf)} bytes crc={zlib.crc32(buf):08x} OK' in log
 assert re.search(r'GET /api/media \d+ bytes crc=[0-9a-f]{8} OK', log)
-tiles = (root / 'web/signs.bin').read_bytes()
-assert f'GET /signs.bin {len(tiles)} bytes crc={zlib.crc32(tiles):08x} OK' in log
+tiles = (root / '.pio/build/cyd/generated/atlas.bin').read_bytes()
+assert f'GET /atlas.bin {len(tiles)} bytes crc={zlib.crc32(tiles):08x} OK' in log
 times = list(map(int, re.findall(r'frame=1 of 16 ms=(\d+)', log)))
 assert len(times) >= 5
 periods = [b-a for a, b in zip(times[-5:-1], times[-4:])]

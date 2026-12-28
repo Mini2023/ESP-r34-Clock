@@ -1,5 +1,6 @@
 #pragma once
-#include "pixel_styles.h"
+#include "harbor.h"
+#include "mode_state.h"
 #include <TFT_eSPI.h>
 
 namespace theme {
@@ -7,12 +8,21 @@ constexpr uint16_t Ink = 0x10c4, Gold = 0xfece;
 struct Colors {
     uint16_t bg, text, accent;
     Colors(modes::PixelStyle style) {
+        if (style == modes::Coast) {
+            bg = harbor::color(modes::state.daypart, 0);
+            text = modes::state.daypart == 3 ? 0xffff : Ink;
+            accent = modes::state.daypart == 2 ? 0x8029 : 0x19ed;
+            return;
+        }
         bg = signs::background(style, 0);
-        text = style == modes::NightSky ? 0xffff : Ink;
-        accent = style == modes::Classic  ? 0x2b6b
-                 : style == modes::Blue   ? 0x0238
-                 : style == modes::Sakura ? 0x88af
-                                          : 0x4ab4;
+        text = (style == modes::NightSky || style == modes::Aurora) ? 0xffff : Ink;
+        accent = style == modes::White     ? 0x2147
+                 : style == modes::Classic ? 0x2b6b
+                 : style == modes::Blue    ? 0x0238
+                 : style == modes::Aurora  ? 0x0370
+                 : style == modes::Clouds  ? 0x3a57
+                 : style == modes::Sakura  ? 0x88af
+                                           : 0x4ab4;
     }
 };
 inline void board(TFT_eSPI& lcd, int x, int y, int w, int h, uint16_t fill) {

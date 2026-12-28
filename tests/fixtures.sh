@@ -17,3 +17,8 @@ magick -size 120x90 xc:none -fill blue -draw 'rectangle 70,50 99,65' blue.png
 magick -delay 5 -dispose None red.png -delay 11 -dispose Previous blue.png -delay 8 -dispose Background red.png blue.png disposal.gif
 # A busy, deterministic GIF exceeds the old LittleFS partition after packing.
 magick -seed 47 -size 320x5760 xc: +noise Random -crop 320x240 +repage -colors 256 -set delay 12 -loop 0 sd.gif
+# A synthetic square baseline JPEG for the optional ESP32 ROM decoder check.
+magick -size 64x64 xc:'#604599' -fill '#c44288' -draw 'rectangle 0,12 63,26' \
+  -fill '#ff7490' -draw 'rectangle 0,23 63,47' -fill '#ffe699' -draw 'circle 32,30 45,30' \
+  -fill '#542576' -draw 'polygon 0,28 16,37 38,50 56,36 63,33 63,63 0,63' \
+  -fill '#171d49' -draw 'polygon 0,47 14,50 39,42 63,49 63,63 0,63' -sampling-factor 4:2:0 -define jpeg:optimize-coding=false -quality 91 spotify.jpg

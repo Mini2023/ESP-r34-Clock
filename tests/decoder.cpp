@@ -4,6 +4,7 @@
 #include <vector>
 #include <iostream>
 #include <random>
+#include <thread>
 #include <zlib.h>
 
 using Data = std::vector<uint8_t>;
@@ -46,8 +47,29 @@ bool decode(const Data& data, bool verbose = false) {
                   << "cs OK\n";
     return true;
 }
+// Simulate upload verification while the display consumes another strip. The
+// callback must retain exclusive access to its pixels until it returns.
+void simultaneousStrips(uint8_t fill) {
+    Data bytes{0, 0, 1, 0, 20, 0};
+    bytes.resize(26, fill);
+    media::Decoder dec;
+    dec.info.width = 1;
+    dec.frame = 1;
+    for (unsigned i = 0; i < 500; ++i) {
+        Reader input{bytes};
+        dec.mask = 1;
+        assert(dec.strip(input, [&](unsigned, unsigned, unsigned, uint16_t* pixels) {
+            std::this_thread::yield();
+            for (unsigned j = 0; j < media::Rows; ++j) assert(pixels[j] == fill * 257);
+        }));
+    }
+}
 int main(int argc, char** argv) {
     assert(argc > 1);
+    std::thread verifier(simultaneousStrips, 0xa5);
+    simultaneousStrips(0x5a);
+    verifier.join();
+    std::cout << "Concurrent strips PASS\n";
     std::mt19937 rng(1234);
     for (int i = 1; i < argc; i++) {
         std::ifstream file(argv[i], std::ios::binary);

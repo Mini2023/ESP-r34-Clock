@@ -11,3 +11,16 @@ node_modules/
 /docs/*.log
 /docs/*.png
 /README.local.md
+
+# Local credentials, ESP32 images and diagnostic output
+.env
+.env.*
+!.env.example
+secrets.yaml
+access.h
+*.elf
+*.map
+*.bin
+!web/signs.bin
+*.log
+/tmp/

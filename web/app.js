@@ -1,8 +1,21 @@
-import {paint,loadSigns} from './faces.js'
+import {paint,loadSigns,countdown} from './faces.js'
 import {encode,preview} from './codec.js'
 
 const $=id=>document.getElementById(id)
+// The fragment is local to the browser. Remove it before the user bookmarks or shares the URL.
+function takeCode(){
+  const pin=/^#([0-9]{6})$/.exec(location.hash)?.[1]
+  if(pin)history.replaceState(null,'',location.pathname)
+  return pin
+}
+const incoming=takeCode()
 const paths={
+  music:'M9 17V5l12-2v12M9 17a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0M21 15a3.5 3 0 1 1-7 0 3.5 3 0 0 1 7 0',
+  previous:'M5 5v14M19 5 8 12l11 7Z',
+  next:'M19 5v14M5 5l11 7-11 7Z',
+  moon:'M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10ZM17 3v5m-2.5-2.5h5',
+  timer:'M20 14a8 8 0 1 1-16 0 8 8 0 1 1 16 0M10 2h4m-2 0v4m0 8 3-4m3-2 2-2',
+  counter:'M4 20v-6m6 6V7m6 13V10m5 10V3',
   clock:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M12 6v6l4 2',
   pixel:'M5 8h14v3h3v7h-3v-3H5v3H2v-7h3zM7 8V5H4m13 3V5h3M9 11v1m6-1v1M6 19h3m6 0h3',
   sync:'M21 11a9 9 0 0 0-15-6L3 8m0-5v5h5m-5 5a9 9 0 0 0 15 6l3-3m0 5v-5h-5',
@@ -106,10 +119,10 @@ function landscape() {
 const bytes=n=>n>=1073741824?(n/1073741824).toFixed(1).replace('.',',')+' GiB':n>=1048576?(n/1048576).toFixed(2).replace('.',',')+' MiB':Math.ceil(n/1024)+' KiB'
 const kinds=['','JPEG','PNG','GIF','Testmotiv']
 const demo=landscape()
-let state={mode:0,style:0,rotation:0,brightness:80,power:1,speed:100,paused:0,invert:0}
+let state={mode:0,style:0,pack:0,showStamp:1,metric:0,fahrenheit:0,rotation:0,brightness:80,power:1,speed:100,paused:0,invert:0}
 let source=null, packed=null, current=null, mode=0, generation=0, timer
-let connected=false, uploading=false, refreshing=false, preparing=false, writes=0, key=''
-const headers=()=>key?{'X-CYD':'1','X-CYD-Key':key}:{'X-CYD':'1'}
+let connected=false, uploading=false, refreshing=false, preparing=false, writes=0, signingIn=false
+const headers=()=>({'X-CYD':'1'})
 const buttons=id=>[...$(id).querySelectorAll('button')]
 const vertical=()=>Boolean(state.rotation%2)
 
@@ -121,9 +134,8 @@ function note(text='',error=false,id='feedback') {
 async function request(path,body) {
   const response=await fetch('/api/'+path,{method:body===undefined?'GET':'POST',body,headers:headers(),cache:'no-store',signal:AbortSignal.timeout(path==='media'?480000:30000)})
   if (response.status===401) {
+    $('settings').close()
     if (!$('login').open) $('login').showModal()
-    else note('Passwort prüfen.',true,'authMessage')
-    key=''
   }
   if (!response.ok) throw Error(await response.text() || 'Gerät nicht erreichbar.')
   return response
@@ -138,7 +150,7 @@ function slider(id) {
   const el=$(id), n=Number(el.value)
   el.style.setProperty('--pct',(n-el.min)/(el.max-el.min)*100+'%')
   if(id==='brightness') $('lightValue').value=n+' %'
-  else $('speedValue').value=(n/100).toLocaleString('de',{minimumFractionDigits:1,maximumFractionDigits:2})+'×'
+  else if(id==='speed') $('speedValue').value=(n/100).toLocaleString('de',{minimumFractionDigits:1,maximumFractionDigits:2})+'×'
 }
 let epochAt=0, shownCity, lastPaint='', revision=0, signsRequested=false
 const weatherMessages=[
@@ -151,16 +163,233 @@ const weatherMessages=[
   'Abruf fehlgeschlagen. Prüfe Internet und Uhrzeit. Neuer Versuch in zwei Minuten.',
   'Zu wenig Speicher für den Wetterdienst.'
 ]
+let shownSource,shownMinutes
+const sourceHints=[
+  '',
+  'Öffentliches Repository im Format Name/Projekt. Das Display fragt GitHub alle zwei Minuten ab.',
+  'Der Preis für 1 BTC kommt jede Minute von mempool.space und wird in ganzen Einheiten angezeigt.',
+  'YouTube Data API v3 · @Handle oder Kanal-ID. YouTube rundet öffentliche Abozahlen ab. Abruf jede Minute.',
+  'Twitch Helix · Numerische Kanal-ID, Client-ID und passendes User Access Token ohne „Bearer“. Abruf jede Minute.'
+]
+const counterMessages=['Wähle eine Quelle aus.','Offline. Verbinde das Gerät mit deinem Heimnetz.',
+  'Die Uhrzeit fehlt für HTTPS.','Warte auf Aktualisierung …','Zuletzt geladen','Nicht gefunden.',
+  'Abruf fehlgeschlagen. Prüfe Quelle, Internet und ggf. Zugangsdaten.','Zu wenig Speicher.']
+function providerFields() {
+  const id=+$('provider').value, saved=state.counter
+  $('targetRow').hidden=id===2
+  $('currencyRow').hidden=id!==2
+  $('clientRow').hidden=id!==4
+  $('secretRow').hidden=id<3
+  $('target').required=id!==2
+  $('clientId').required=id===4
+  $('secret').required=id>=3
+  $('targetLabel').textContent=['','Repository','','Kanal','Broadcaster-ID'][id]
+  $('target').placeholder=['','octocat/Hello-World','','@Kanalname','123456'][id]
+  $('target').value=id!==2 && saved?.source===id?saved.target:''
+  $('currency').value=saved?.source===2?saved.target:'EUR'
+  $('secretLabel').textContent=id===3?'YouTube API-Key':'User Access Token'
+  $('clientId').value=$('secret').value=''
+  $('sourceHint').textContent=sourceHints[id]+(id>=3?' Nur über das Geräte-WLAN einrichten. HTTP und Gerätespeicher sind unverschlüsselt.':'')
+}
+function timerLabels(elapsed) {
+  const timer=state.timer,{phase,seconds}=countdown(timer,elapsed)
+  const pad=n=>String(n).padStart(2,'0')
+  const txt=pad(Math.floor(seconds/60))+':'+pad(seconds%60)
+  if($('remaining').value===txt && $('toggleTimer').dataset.phase===String(phase) &&
+     $('toggleTimer').dataset.rest===String(timer.break))return
+  $('remaining').value=txt
+  $('toggleTimer').dataset.phase=phase
+  $('toggleTimer').dataset.rest=timer.break
+  $('toggleTimer').textContent=['Fokus starten','Pause','Fortsetzen',timer.break?'Fokus starten':'Pause starten'][phase]
+  $('timerHint').textContent=['Die Uhr zählt auch in anderen Modi weiter. Nach dem Fokus startest du die Erholung selbst.',
+    'Änderungen an der Dauer gelten ab der nächsten Phase.','Die verbleibende Zeit bleibt erhalten.',
+    timer.break?'Erholung beendet. Bereit für die nächste Runde?':'Fokus geschafft! Zeit für eine Pause.'][phase]
+}
+let coverVersion=0, coverImage=null, loadingArt=0
+async function getCover(version){
+  loadingArt=version
+  try {
+    const response=await request('spotify')
+    const data=new DataView(await response.arrayBuffer())
+    if(data.byteLength!==8192 || +response.headers.get('X-CYD-Art')!==version ||
+       !state.cover || state.mode!==7 || state.spotify.art!==version)return
+    const canvas=document.createElement('canvas')
+    canvas.width=canvas.height=64
+    const ctx=canvas.getContext('2d'), pixels=ctx.createImageData(64,64)
+    for(let i=0;i<4096;i++){
+      const c=data.getUint16(i*2,true)
+      pixels.data.set([(c>>11)*255/31,((c>>5)&63)*255/63,(c&31)*255/31,255],i*4)
+    }
+    ctx.putImageData(pixels,0,0)
+    coverImage=canvas
+    coverVersion=version
+    state.artwork=canvas
+    drawFace(true)
+  } catch { /* Leave the animated cast visible and retry on the next status. */ }
+  finally {loadingArt=0}
+}
+function cancelMusic(){
+  $('musicStart').hidden=false
+  $('musicFinish').hidden=true
+  $('authorize').removeAttribute('href')
+  $('musicCallback').value=''
+  note('',false,'musicError')
+}
+function musicControls(disabled){
+  const active=state.mode===7
+  $('spotifyCard').hidden=!active
+  const p=state.spotify, art=active && state.cover && p.art
+  if(!art || art!==coverVersion){coverVersion=0;coverImage=null}
+  state.artwork=coverImage
+  if(art && !coverImage && !loadingArt && connected)getCover(art)
+  if(!active){cancelMusic();return}
+  const playing=p.playing, ready=p.state===5
+  $('cover').disabled=disabled
+  $('cover').setAttribute('aria-checked',!!state.cover)
+  $('musicState').value=ready?(p.busy?'Sende …':playing?'Wiedergabe':'Pausiert'):p.linked?'Verbunden':''
+  $('musicTrack').hidden=!ready
+  $('musicTitle').textContent=p.names[0]
+  $('musicArtist').textContent=p.names[1]
+  $('openTrack').href='https://open.spotify.com/'+(p.id?'track/'+p.id:'')
+  icon($('playIcon'),playing?'pause':'play')
+  $('playIcon').parentElement.setAttribute('aria-label',playing?'Pause':'Fortsetzen')
+  buttons('transport').forEach((el,i)=>el.disabled=disabled || !(p.allowed&(1<<i)))
+  const hints=['Nach der Einrichtung steuert das CYD dein aktives Gerät direkt über WLAN.',
+    'Verbinde das CYD mit einem WLAN mit Internetzugang.','Die Uhrzeit fehlt für HTTPS.',
+    'Verbindung zu Spotify wird hergestellt …','Starte Musik in Spotify auf deinem Handy, Computer oder Lautsprecher.',
+    !p.busy && p.allowed!==7?'Spotify hat einzelne Tasten für diese Wiedergabe gesperrt.':'',
+    'Spotify verweigert den Zugriff. Prüfe Premium, App-Zugriff und Wiedergabegerät.',
+    'Spotify begrenzt die Anfragen. Bitte warte auf die nächste Aktualisierung.',
+    'Keine Antwort von Spotify. Prüfe WLAN und Uhrzeit.',
+    p.linked?'Die Anmeldung ist abgelaufen. Trenne die Verbindung und melde dich erneut an.':'Die Anmeldung ist fehlgeschlagen. Bitte versuche es erneut.',
+    'Die Verbindung konnte nicht gespeichert werden.','Zu wenig Arbeitsspeicher.']
+  const asleep=!state.power && p.linked && (p.state===3 || ready)
+  note(asleep?'Schalte das Display ein, um die Wiedergabe zu steuern.':hints[p.state],p.state>5,'musicHint')
+  $('musicSetup').hidden=!!p.linked || !!p.busy || !state.lan
+  $('musicWifi').hidden=!!state.lan
+  $('unlink').hidden=!p.linked && !p.busy
+  for(const id of ['unlink','prepareLink','musicSave'])$(id).disabled=disabled
+  if(p.linked && !$('musicFinish').hidden)cancelMusic()
+}
+async function authMusic(body){
+  if(writes || !connected)return
+  writes++
+  revision++
+  update()
+  note('',false,'musicError')
+  try {
+    const result=await (await request('spotify',body)).text()
+    if(body.startsWith('start=')){
+      const url=new URL(result)
+      if(url.origin!=='https://accounts.spotify.com' || url.pathname!=='/authorize')throw Error('Anmeldelink ungültig.')
+      $('authorize').href=url.href
+      $('musicFinish').hidden=false
+      $('musicStart').hidden=true
+      $('authorize').focus()
+    }else{
+      cancelMusic()
+      $('musicClient').value=''
+      state=await (await request('status')).json()
+      epochAt=performance.now()
+    }
+  }catch(e){note(e.message,true,'musicError')}
+  finally{writes--;update()}
+}
+$('musicStart').onsubmit=e=>{
+  e.preventDefault()
+  authMusic('start='+$('musicClient').value)
+}
+$('musicFinish').onsubmit=e=>{
+  e.preventDefault()
+  try{
+    const url=new URL($('musicCallback').value.trim())
+    const code=url.searchParams.get('code'), nonce=url.searchParams.get('state')
+    if(url.origin+url.pathname!==$('redirectURI').textContent || !code || !nonce ||
+       nonce!==new URL($('authorize').href).searchParams.get('state'))throw Error()
+    $('musicCallback').value=''
+    authMusic('finish='+nonce+'\n'+code)
+  }catch{note('Bitte die vollständige Rückgabeadresse dieser Anmeldung einfügen.',true,'musicError')}
+}
+$('musicCancel').onclick=cancelMusic
+$('musicWifi').onclick=()=>$('network').click()
+$('unlink').onclick=()=>{
+  if(confirm('Die Spotify-Anmeldung auf diesem CYD löschen?'))authMusic('disconnect')
+}
+$('cover').onclick=()=>configure('cover',1-state.cover)
+buttons('transport').forEach((el,i)=>el.onclick=()=>configure('spotify',['previous','toggle','next'][i]))
+
+function updateDesk(busy) {
+  const library=!state.mode && !!state.sd, t=state.timer, c=state.counter
+  $('library').hidden=!library
+  $('timerCard').hidden=state.mode!==4
+  $('counterCard').hidden=state.mode!==5
+  if(state.mode!==5) $('secret').value=''
+  $('usbCard').hidden=state.mode!==6
+  const disabled=!connected||busy
+  musicControls(disabled)
+  for(const id of ['metric','pack']) {
+    $(id).disabled=disabled
+    $(id).value=state[id]
+  }
+  $('showStamp').disabled=disabled
+  $('showStamp').setAttribute('aria-checked',!!state.showStamp)
+  if(state.mode===4){
+    const signature=t.focus+'-'+t.rest
+    if(shownMinutes!==signature){
+      shownMinutes=signature
+      $('focus').value=t.focus
+      $('rest').value=t.rest
+      $('saveDuration').hidden=true
+    }
+    for(const id of ['toggleTimer','resetTimer','saveDuration','focus','rest']) $(id).disabled=disabled
+  }else if(state.mode===5){
+    const signature=c.source+'-'+c.target
+    if(shownSource!==signature){
+      shownSource=signature
+      $('provider').value=c.source||1
+      providerFields()
+    }
+    for(const el of $('counterSetup').elements) el.disabled=disabled
+    const at=c.stamp?new Date(c.stamp*1000).toLocaleTimeString('de-DE',{timeZone:state.utc?'UTC':'Europe/Berlin'}):''
+    note(counterMessages[c.state]+(at?' · '+c.value.toLocaleString('de-DE')+' um '+at:''),c.state>4,'counterState')
+    $('clearCounter').hidden=$('refreshCounter').hidden=!c.source
+    $('refreshCounter').disabled=disabled || !state.lan || c.state===3
+    $('clearCounter').disabled=disabled
+  }else if(state.mode===6){
+    for(const id of ['cpu','gpu','ram']) $(id).value=state.usb.online&&state.usb[id]>=0?state.usb[id]+' %':'—'
+    $('usbHint').textContent=!state.usb.online?'Warte auf Daten vom PC …':
+      state.usb.gpu>=0?'PC sendet Daten.':'GPU ohne Messwert. Prüfe den Grafiktreiber und die Version des USB-Helfers.'
+  }
+  if(library) {
+    const n=state.items||0
+    $('itemCount').value=(state.item||0)+' / '+n
+    if($('item').options.length!==n) $('item').replaceChildren(...Array.from({length:n},(_,i)=>new Option(i+1,i+1)))
+    $('item').value=state.item
+    $('cycle').value=state.cycle||0
+    for(const id of ['item','prevItem','nextItem','cycle']) $(id).disabled=disabled || n<2 || preparing || (!!source && source!==demo)
+  }
+}
+let previewPhase=null
+buttons('daypart').forEach((el,i)=>el.onclick=()=>{
+  previewPhase=i?i-1:null
+  drawFace(true)
+})
 function drawFace(force=false) {
   if(!state.mode || document.hidden) return
-  const t=state.epoch?state.epoch+Math.floor((performance.now()-epochAt)/1000):0
+  const now=performance.now(), elapsed=now-epochAt
+  const t=state.epoch?state.epoch+Math.floor(elapsed/1000):0
+  if(state.mode===4) timerLabels(elapsed)
   const token=state.mode+'-'+(state.seconds?t:Math.floor(t/60))
-  if(state.mode===3 || force || token!==lastPaint) {
+  if(state.mode>=2 || force || token!==lastPaint) {
     const thumbnails=force||token!==lastPaint
     lastPaint=token
-    paint($('face'),state,t)
-    if(state.mode===3 && thumbnails) {
-      buttons('style').forEach((el,style)=>paint(el.querySelector('canvas'),{...state,rotation:0,style},t))
+    if(force){
+      buttons('daypart').forEach((el,i)=>el.setAttribute('aria-pressed',i===(previewPhase??-1)+1))
+      $('previewTitle').textContent=previewPhase===null?'Vorschau':'Hafen · '+buttons('daypart')[previewPhase+1].textContent
+    }
+    paint($('face'),previewPhase===null?state:{...state,harborPreview:previewPhase},t,now,elapsed)
+    if(state.mode>=2 && thumbnails) {
+      buttons('style').forEach((el,style)=>paint(el.querySelector('canvas'),{...state,rotation:0,style},t,now,elapsed))
       if(!signsRequested) {
         signsRequested=true
         loadSigns().then(()=>drawFace(true)).catch(()=>{
@@ -174,14 +403,25 @@ function drawFace(force=false) {
 function updateModes(busy) {
   const view=state.mode||0, media=view===0, weather=view===2
   for (const id of ['screen','mediaTools','memory','playback']) $(id).hidden=!media
-  $('face').hidden=$('timeCard').hidden=media
+  $('face').hidden=media
+  $('timeCard').hidden=media || view>=4
+  updateDesk(busy)
   $('weatherTools').hidden=$('weatherState').hidden=!weather
-  $('clockTools').hidden=media || weather
-  $('secondsRow').hidden=view!==3
-  $('styleRow').hidden=view!==3
+  $('clockTools').hidden=media
+  $('dateRow').hidden=$('secondsRow').hidden=$('formatRow').hidden=view!==3
+  $('date').setAttribute('aria-checked',!!state.date)
+  $('date').disabled=!connected || busy
+  $('harborControls').hidden=state.style!==7||media
+  if($('harborControls').hidden){
+    previewPhase=null
+    $('previewTitle').textContent='Vorschau'
+  }
+  updateNight(busy)
+  $('styleRow').hidden=media
   $('connect').hidden=!!state.lan || !weather
+  $('connectCounter').hidden=!!state.lan
   $('seconds').setAttribute('aria-checked',!!state.seconds)
-  for(const id of ['modes','twelve','utc','style']) buttons(id).forEach((el,i)=>{
+  for(const id of ['modes','twelve','utc','style','fahrenheit']) buttons(id).forEach((el,i)=>{
     el.setAttribute('aria-pressed',id==='modes'?Number(el.dataset.mode)===view:i===state[id])
     el.disabled=!connected || busy || (id==='modes' && preparing)
   })
@@ -218,14 +458,19 @@ async function reconcileMedia(old,token) {
   } else if(old.mode || changed || verticalChange || (!current && !packed)) await restore()
   else if(old.fault && !state.fault) note()
 }
-async function configure(name,value) {
+async function configure(name,value,before=[]) {
   if(!connected || uploading || writes) return
   writes++
   revision++
   note()
   update()
   try {
+    for(const cmd of before) await request('mode',cmd)
     await request('mode',name+'='+value)
+    if(name==='counter') {
+      shownSource=undefined
+      $('secret').value=$('clientId').value=''
+    }
     const next=await (await request('status')).json()
     epochAt=performance.now()
     const previous=state
@@ -236,11 +481,44 @@ async function configure(name,value) {
   } catch(e) {note(e.message,true)}
   finally {writes--;update()}
 }
-for(const id of ['modes','twelve','utc','style']) buttons(id).forEach((el,i)=>el.onclick=()=>{
+for(const id of ['modes','twelve','utc','style','fahrenheit']) buttons(id).forEach((el,i)=>el.onclick=()=>{
   const k=id==='modes'?'mode':id
   const value=k==='mode'?Number(el.dataset.mode):i
   if(state[k]!==value) configure(k,value)
 })
+$('provider').onchange=providerFields
+$('counterSetup').onsubmit=e=>{
+  e.preventDefault()
+  const id=+$('provider').value
+  const fields=[id,id===2?$('currency').value:$('target').value.trim()]
+  if(id===4)fields.push($('clientId').value.trim())
+  if(id>=3)fields.push($('secret').value.trim())
+  configure('counter',fields.join('\n'))
+}
+$('refreshCounter').onclick=()=>configure('update',1)
+$('clearCounter').onclick=()=>configure('counter',0)
+function durations() {
+  return ['focus','rest'].filter(id=>+$(id).value!==state.timer[id]).map(id=>id+'='+Number($(id).value))
+}
+$('pomodoro').oninput=()=>{$('saveDuration').hidden=!durations().length}
+$('saveDuration').onclick=()=>{
+  if(!$('pomodoro').reportValidity())return
+  const changes=durations()
+  if(!changes.length)return
+  const [name,value]=changes.pop().split('=')
+  configure(name,value,changes)
+}
+$('pomodoro').onsubmit=e=>{
+  e.preventDefault()
+  const phase=Number($('toggleTimer').dataset.phase)
+  configure('timer',['start','pause','start','next'][phase],durations())
+}
+$('resetTimer').onclick=()=>configure('timer','reset')
+$('prevItem').onclick=()=>configure('item','prev')
+$('nextItem').onclick=()=>configure('item','next')
+for(const id of ['item','cycle','pack','metric']) $(id).onchange=()=>configure(id,$(id).value)
+$('showStamp').onclick=()=>configure('showStamp',1-state.showStamp)
+$('date').onclick=()=>configure('date',state.date?0:1)
 $('seconds').onclick=()=>configure('seconds',1-state.seconds)
 $('sync').onclick=()=>configure('time',Math.floor(Date.now()/1000))
 $('location').onsubmit=e=>{
@@ -251,7 +529,67 @@ $('location').onsubmit=e=>{
 }
 $('clearCity').onclick=()=>configure('city','')
 $('refreshWeather').onclick=()=>configure('refresh',1)
-$('connect').onclick=()=>$('settings').showModal()
+$('connectCounter').onclick=$('connect').onclick=()=>$('network').click()
+$('guide').onclick=()=>$('help').showModal()
+$('closeHelp').onclick=()=>$('help').close()
+const slotText=i=>String(i>>2).padStart(2,'0')+':'+String(i%4*15).padStart(2,'0')
+for(const id of ['nightStart','nightEnd']){
+  for(let i=0;i<96;i++) $(id).add(new Option(slotText(i),i))
+}
+let nightEdit=null,setupDismissed=false
+$('setupHome').onclick=()=>$('network').click()
+$('later').onclick=()=>{setupDismissed=true;$('onboarding').hidden=true}
+function updateNight(busy) {
+  const saved=state.night
+  $('evening').hidden=!saved
+  if(!saved)return
+  const n=nightEdit||saved
+  const waiting=!state.epoch&&saved.enabled
+  const active=saved.active||waiting
+  const actual=Math.min(saved.level,state.brightness)
+  $('nightState').value=waiting?'Warte auf Uhrzeit':active?'Aktiv · '+actual+' %':
+    saved.enabled?slotText(saved.start)+' – '+slotText(saved.end):'Aus'
+  $('nightEnabled').setAttribute('aria-checked',!!n.enabled)
+  $('nightStart').value=n.start
+  $('nightEnd').value=n.end
+  $('nightLevel').value=n.level
+  slider('nightLevel')
+  $('nightLimit').value=n.level+' %'
+  const from=n.start*100/96, to=n.end*100/96
+  const a='#9eafff',b='#383b46'
+  $('scheduleBar').style.background=n.start===n.end?b:n.start< n.end?
+      'linear-gradient(90deg,'+b+' '+from+'%,'+a+' '+from+'% '+to+'%,'+b+' '+to+'%)':
+      'linear-gradient(90deg,'+a+' '+to+'%,'+b+' '+to+'% '+from+'%,'+a+' '+from+'%)'
+  $('scheduleBar').style.opacity=n.enabled?1:.45
+  $('nightHint').textContent=n.start===n.end?'Start und Ende müssen verschieden sein.':
+    'Von '+slotText(n.start)+' bis '+slotText(n.end)+' Uhr ('+(state.utc?'UTC':'Berlin')+') dimmt das Display sanft auf höchstens '+n.level+' %. Es schaltet sich dabei nie von selbst ein.'
+  $('nightHint').classList.toggle('error',n.start===n.end)
+  $('nightActions').hidden=!nightEdit
+  for(const el of $('nightForm').elements)el.disabled=!connected||busy
+  $('saveNight').disabled=!connected||busy||n.start===n.end
+}
+function editNight(values){
+  nightEdit={...(nightEdit||state.night),...values}
+  note('',false,'nightFeedback')
+  updateNight(false)
+}
+$('nightEnabled').onclick=()=>editNight({enabled:1-(nightEdit||state.night).enabled})
+$('nightStart').onchange=e=>editNight({start:+e.target.value})
+$('nightEnd').onchange=e=>editNight({end:+e.target.value})
+$('nightLevel').oninput=e=>editNight({level:+e.target.value})
+$('undoNight').onclick=()=>{nightEdit=null;updateNight(false)}
+$('nightForm').onsubmit=async e=>{
+  e.preventDefault()
+  const n=nightEdit
+  if(!n||n.start===n.end||writes||uploading)return
+  const fields=['enabled','start','end','level']
+  await configure('night',fields.map(k=>n[k]).join(','))
+  if(fields.every(k=>state.night[k]===n[k])){
+    nightEdit=null
+    updateNight(false)
+    note('Zeitplan gespeichert.',false,'nightFeedback')
+  }else note('Speichern fehlgeschlagen. Prüfe die Verbindung.',true,'nightFeedback')
+}
 setInterval(()=>drawFace(),100)
 function update() {
   const busy=uploading || writes>0
@@ -271,10 +609,20 @@ function update() {
   for(const id of ['power','invert','pause','speed','brightness','network']) $(id).disabled=!connected || busy
   $('drop').disabled=$('cancel').disabled=uploading
   $('cancel').hidden=!source || source===demo
+  $('onboarding').hidden=setupDismissed||!connected||!state.direct||!!state.station||!!state.lan
+  $('setupHome').disabled=busy
   $('forget').hidden=!state.station
-  $('station').textContent=state.lan || (state.station?'Suche …':'Aus')
+  $('homeTitle').textContent=state.lan?'Im Heimnetz erreichbar':'Heimnetz'
+  $('homeLink').hidden=!state.lan || !state.mdns
+  $('station').textContent=state.lan || (state.station?'Verbinde …':'Noch nicht eingerichtet')
+  if(state.lan) $('station').href='http://'+state.lan+'/'
+  else $('station').removeAttribute('href')
   $('ap').textContent=state.ip || '192.168.4.1'
-  $('address').textContent='CYD-Display   ·   '+$('ap').textContent
+  $('address').textContent=(state.direct?'CYD-Display':'Heimnetz')+'   ·   '+location.hostname
+  $('logout').hidden=!!state.direct
+  $('ipLabel').hidden=!state.lan || !state.mdns
+  $('package').disabled=!state.lan
+  $('token').textContent=state.automation?'Schlüssel widerrufen':'Schlüssel erstellen'
   $('resolution').textContent=vertical()?'240 × 320 px':'320 × 240 px'
   const pending=source && packed ? packed.length : 0
   const tooBig=pending>state.limit
@@ -336,7 +684,7 @@ async function restore() {
   else await select(demo)
 }
 async function refresh(force=false) {
-  if(refreshing || uploading || writes || (!force && $('login').open)) return
+  if(refreshing || uploading || writes || (!force && (signingIn || $('login').open))) return
   refreshing=true
   const started=revision
   try {
@@ -359,7 +707,7 @@ async function refresh(force=false) {
   } catch(e) {
     status(false)
     if(!source && !current) await select(demo)
-    if(!$('login').open) note('Keine Verbindung. Prüfe das WLAN CYD-Display.',true)
+    if(!$('login').open) note('Keine Verbindung. Prüfe die Adresse unter QR am Display.',true)
   } finally { refreshing=false }
 }
 async function setting(id,n) {
@@ -397,20 +745,93 @@ for(const type of ['dragenter','dragover','dragleave','drop']) document.addEvent
 $('zoom').onclick=()=>{$('stage').classList.add('big');$('shrink').focus()}
 $('shrink').onclick=()=>$('stage').classList.remove('big')
 document.addEventListener('keydown',e=>{if(e.key==='Escape') $('shrink').click()})
-$('network').onclick=()=>$('settings').showModal()
+$('network').onclick=()=>{
+  $('join').open=!state.lan
+  $('assistant').open=false
+  $('useIP').checked=location.hostname===state.lan
+  $('settings').showModal()
+}
 $('close').onclick=()=>$('settings').close()
-$('auth').onsubmit=e=>{e.preventDefault();key=$('access').value;refresh(true)}
+function hideSecret(){
+  $('haSecret').value=''
+  $('secretLine').hidden=true
+  note('',false,'haFeedback')
+}
+$('settings').onclose=()=>{hideSecret();$('wifi').reset()}
+$('assistant').ontoggle=()=>{if(!$('assistant').open)hideSecret()}
+$('haSecret').onclick=()=>$('haSecret').select()
+$('token').onclick=async()=>{
+  const remove=!!state.automation
+  if(remove && !confirm('Home Assistant den Zugriff entziehen?')) return
+  $('token').disabled=true
+  hideSecret()
+  try {
+    const value=await (await request('automation',remove?'remove':'create')).text()
+    state.automation=remove?0:1
+    if(!remove && $('settings').open && $('assistant').open){
+      $('haSecret').value='cyd_dashboard_token: "'+value+'"'
+      $('secretLine').hidden=false
+      $('haSecret').select()
+    }
+    update()
+  } catch(e){note(e.message,true,'haFeedback')}
+  finally{$('token').disabled=false}
+}
+$('package').onclick=async()=>{
+  try{
+    const response=await fetch('/cyd.yaml')
+    if(!response.ok)throw Error('Paket nicht verfügbar.')
+    let data=await response.text()
+    if($('useIP').checked || !state.mdns)data=data.replaceAll('cyd-display.local',state.lan)
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([data],{type:'text/yaml'}))
+    a.download='cyd.yaml'
+    a.click()
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000)
+  }catch(e){note(e.message,true,'haFeedback')}
+}
+async function logout(all){
+  if(all && !confirm('Alle Browser im Heimnetz abmelden?'))return
+  try{
+    await request('session',all?'all':'logout')
+    location.reload()
+  }catch(e){note(e.message,true,'accountFeedback')}
+}
+$('logout').onclick=()=>logout(false)
+$('revoke').onclick=()=>logout(true)
+$('login').oncancel=e=>e.preventDefault()
+async function login(value){
+  if(signingIn)return
+  signingIn=true
+  note('',false,'authMessage')
+  $('auth').querySelector('button').disabled=true
+  try {
+    await request('session','login='+value)
+    await refresh(true)
+    if($('login').open)note('Anmeldung prüfen. Sind Cookies erlaubt?',true,'authMessage')
+  }catch(e){
+    if(!$('login').open)$('login').showModal()
+    note(e.message,true,'authMessage')
+  }finally{
+    $('access').value=''
+    $('auth').querySelector('button').disabled=false
+    signingIn=false
+  }
+}
+$('auth').onsubmit=e=>{e.preventDefault();login($('access').value)}
+window.addEventListener('hashchange',()=>{const pin=takeCode();if(pin)login(pin)})
 async function wifi(body) {
   note('Speichere …',false,'wifiFeedback')
   try {
     await request('wifi',body)
     $('wifi').reset()
+    setupDismissed=body!=='-'
     note(body==='-'?'Heimnetz entfernt.':'Gespeichert. Die Verbindung kann kurz aussetzen.',false,'wifiFeedback')
     setTimeout(refresh,2500)
   } catch(e) { note(e.message,true,'wifiFeedback') }
 }
 $('wifi').onsubmit=e=>{e.preventDefault();wifi($('ssid').value+'\n'+$('key').value)}
-$('forget').onclick=()=>wifi('-')
+$('forget').onclick=()=>{if(confirm('Heimnetz und alle Zugänge entfernen?'))wifi('-')}
 
 function send(data) {
   return new Promise((resolve,reject)=>{
@@ -452,10 +873,14 @@ $('send').onclick=async()=>{
   } catch(e) { note(e.message,true) }
   finally { uploading=false; $('progress').hidden=true; update(); refresh() }
 }
-refresh()
+if(incoming)login(incoming)
+else refresh()
 let lastRefresh=performance.now()
 setInterval(()=>{
-  if(!document.hidden && performance.now()-lastRefresh >= (state.mode===2 && state.weather.state===3?1800:6800)) {
+  const pending=(state.mode===5 && state.counter.state===3) || (state.mode===2 && state.weather.state===3)
+  const cycling=!state.mode && state.cycle && !state.paused && state.items>1
+  const interval=state.mode===7?(state.spotify.busy?650:2000):state.mode===6?1200:(state.mode===4 || pending || cycling)?1800:6800
+  if(!document.hidden && performance.now()-lastRefresh >= interval) {
     lastRefresh=performance.now()
     refresh()
   }

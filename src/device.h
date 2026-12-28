@@ -5,6 +5,8 @@
 #include <WiFi.h>
 #include <mutex>
 #include "media.h"
+#include "library.h"
+#include "dashboard.h"
 
 constexpr char ApName[] = "CYD-Display";
 constexpr char Current[] = "/current.cyd";
@@ -34,8 +36,12 @@ struct Device {
     std::mutex mutex;
     Settings settings;
     Network network;
+    dashboard::Pairing pairing;
+    uint32_t homeIP = 0;
+    bool mdns = false;
     Preferences nvs;
     media::Info current;
+    media::Library library;
     bool sd = false, onCard = false, mounted = false, fault = false, networkChanged = false;
     bool save(const Settings& next);
 };
@@ -57,11 +63,13 @@ struct Space {
 fs::FS& destination();
 File openMedia();
 bool inspect(fs::FS& fs, const char* path, media::Info& info);
+int configureMedia(const char* body);
+bool stepMedia(bool forward, bool persist);
 bool commitUpload(); // caller holds device.mutex, player stream closed
 void initStorage();
 void restoreMedia();
 void initDisplay();
-void showAddress(bool starting = false);
+void beginWelcome();
 void displayTick(bool starting);
 void resumeDisplay(bool pausedOnOpen);
 void reloadDisplay(); // caller holds device.mutex

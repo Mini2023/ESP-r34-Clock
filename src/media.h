@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <mutex>
 
 // The browser renders into RGB565. Each strip is independent, including its
 // dictionary, so the same bounded decoder serves validation and playback.
@@ -49,28 +50,42 @@ inline bool expand(const uint8_t* src, unsigned length, uint16_t* dst, unsigned 
     return out == count;
 }
 
-struct Decoder {
+template <class Reader> bool readInfo(Reader& in, Info& info) {
+    uint8_t b[16];
+    if (!in.take(b, sizeof b) || memcmp(b, "CYD1", 4)) return false;
+    info.crc = dword(b + 4);
+    info.width = word(b + 8);
+    info.height = word(b + 10);
+    info.frames = word(b + 12);
+    info.kind = b[14];
+    info.fit = b[15];
+    return ((info.width == 320 && info.height == 240) || (info.width == 240 && info.height == 320)) &&
+           info.frames && info.frames <= MaxFrames && info.kind >= 1 && info.kind <= 4 &&
+           (info.kind == 3 || info.frames == 1) && info.fit <= 2;
+}
+
+// A strip has no dependencies on earlier strips. Share only the scratch space,
+// never the decoder state, so idle media playback doesn't reserve a second
+// 12,800 byte work area while the data task needs contiguous TLS buffers.
+struct Scratch {
+    std::mutex mutex;
     uint16_t rgb[Pixels];
     uint8_t packed[Pixels * 2];
+};
+inline Scratch& scratch() {
+    static Scratch buffer;
+    return buffer;
+}
+
+struct Decoder {
     Info info;
     uint32_t mask = 0;
     uint16_t delayCs = 0, frame = 0;
 
     // Reader must implement bool take(void*, size_t). Little-endian targets.
     template <class Reader> bool header(Reader& in) {
-        uint8_t b[16];
-        if (!in.take(b, sizeof b) || memcmp(b, "CYD1", 4)) return false;
-        info.crc = dword(b + 4);
-        info.width = word(b + 8);
-        info.height = word(b + 10);
-        info.frames = word(b + 12);
-        info.kind = b[14];
-        info.fit = b[15];
         mask = frame = 0;
-        return ((info.width == 320 && info.height == 240) ||
-                (info.width == 240 && info.height == 320)) &&
-               info.frames && info.frames <= MaxFrames && info.kind >= 1 && info.kind <= 4 &&
-               (info.kind == 3 || info.frames == 1) && info.fit <= 2;
+        return readInfo(in, info);
     }
 
     template <class Reader> bool beginFrame(Reader& in) {
@@ -93,6 +108,10 @@ struct Decoder {
         if (!width || x + width > info.width || (frame == 1 && width != info.width) || !length ||
             length > n * 2)
             return false;
+        auto& work = scratch();
+        std::lock_guard<std::mutex> guard(work.mutex);
+        auto rgb = work.rgb;
+        auto packed = work.packed;
         if (length == n * 2) {
             if (!in.take(rgb, length)) return false;
         } else if (!in.take(packed, length) || !expand(packed, length, rgb, n))

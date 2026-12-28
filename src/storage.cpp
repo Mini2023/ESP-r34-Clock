@@ -1,9 +1,16 @@
 #include "device.h"
+#include "desk.h"
 #include <esp_crc.h>
 #include <SD.h>
 #include <sys/stat.h>
 
 namespace {
+String cardPath(unsigned slot) {
+    if (!slot) return SdCurrent;
+    char path[32];
+    snprintf(path, sizeof path, "%s/clip%03u.cyd", SdDir, slot);
+    return path;
+}
 bool existsOnFlash(const char* path) {
     struct stat s;
     return stat((String("/littlefs") + path).c_str(), &s) == 0;
@@ -16,7 +23,8 @@ fs::FS& destination() {
 }
 
 File openMedia() {
-    return device.onCard ? SD.open(SdCurrent, FILE_READ) : LittleFS.open(Current, FILE_READ);
+    return device.onCard ? SD.open(cardPath(device.library.slot), FILE_READ)
+                         : LittleFS.open(Current, FILE_READ);
 }
 
 Space::Space() {
@@ -26,19 +34,72 @@ Space::Space() {
     if (total > used + Reserve) limit = std::min<uint64_t>(MaxUpload, total - used - Reserve);
 }
 
-// FAT cannot replace an existing file in a single rename. Keep the last
-// committed file until the new name is in place, including across resets.
+// A verified upload gets a fresh name. No rename or removal of older media.
 bool commitUpload() {
     if (!device.sd) return LittleFS.rename(Incoming, Current);
-    bool hadFile = SD.exists(SdCurrent);
-    if (SD.exists(SdPrevious)) return false;
-    if (hadFile && !SD.rename(SdCurrent, SdPrevious)) return false;
-    if (!SD.rename(SdIncoming, SdCurrent)) {
-        if (hadFile) SD.rename(SdPrevious, SdCurrent);
+    auto& lib = device.library;
+    unsigned id = lib.vacant();
+    if (id == lib.Slots) return false;
+    String path = cardPath(id);
+    if (SD.exists(path) || !SD.rename(SdIncoming, path)) return false;
+    lib.add(id);
+    lib.slot = id;
+    lib.elapsed = 0;
+    device.nvs.putUShort("selected", id);
+    return true;
+}
+
+namespace {
+// Uploaded files were checked in full before commit. Only read their header
+// here. Playback verifies the stream incrementally, without blocking touch.
+bool selectMedia(unsigned id, bool persist) {
+    auto& lib = device.library;
+    if (!lib.has(id)) return false;
+    Reader in;
+    in.file = SD.open(cardPath(id), FILE_READ);
+    media::Info next;
+    if (!in.file || in.file.size() > MaxUpload || !media::readInfo(in, next)) {
+        if (id != lib.slot) lib.skip(id);
         return false;
     }
-    if (hadFile) SD.remove(SdPrevious);
+    next.size = in.file.size();
+    if (persist && device.nvs.putUShort("selected", id) != 2) return false;
+    reloadDisplay();
+    device.current = next;
+    device.fault = false;
+    device.onCard = true;
+    lib.slot = id;
+    lib.elapsed = 0;
     return true;
+}
+} // namespace
+
+bool stepMedia(bool forward, bool persist) {
+    auto& lib = device.library;
+    // Bound attempts per action even with an unreadable card.
+    for (int attempt = 0; attempt < 4 && lib.count > 1; ++attempt) {
+        unsigned id = lib.neighbor(forward);
+        if (selectMedia(id, persist)) return true;
+        if (lib.has(id)) break; // NVS failure, not a bad file
+    }
+    return false;
+}
+
+int configureMedia(const char* body) {
+    auto& lib = device.library;
+    if (!device.sd) return 400;
+    unsigned n;
+    if (!strncmp(body, "cycle=", 6)) {
+        if (!desk::decimal(body + 6, 300, n) || !lib.validCycle(n)) return 400;
+        if (device.nvs.putUShort("cycle", n) != 2) return 500;
+        lib.cycle = n;
+        lib.elapsed = 0;
+        return 200;
+    }
+    if (!strcmp(body, "item=next") || !strcmp(body, "item=prev"))
+        return lib.count < 2 ? 400 : stepMedia(body[5] == 'n', true) ? 200 : 500;
+    if (strncmp(body, "item=", 5) || !desk::decimal(body + 5, lib.count, n) || !n) return 400;
+    return selectMedia(lib.find(n), true) ? 200 : 500;
 }
 
 Device device;
@@ -61,7 +122,7 @@ bool Reader::take(void* dst, size_t size) {
 }
 
 // Only the setup task (before HTTP starts) and the single HTTP worker call this.
-// The player uses its own decoder, so verifying an upload never borrows its buffer.
+// The verifier and player have independent cursors and share scratch space for one strip at a time.
 bool inspect(fs::FS& fs, const char* path, media::Info& info) {
     static media::Decoder verifier;
     Reader in;
@@ -119,10 +180,33 @@ void initStorage() {
 void restoreMedia() {
     if (device.sd) {
         if (SD.exists(SdPrevious) && !SD.exists(SdCurrent)) SD.rename(SdPrevious, SdCurrent);
-        if (SD.exists(SdCurrent)) {
-            device.onCard = inspect(SD, SdCurrent, device.current);
-            device.fault = !device.onCard;
-            if (device.onCard && SD.exists(SdPrevious)) SD.remove(SdPrevious);
+        auto& lib = device.library;
+        unsigned interval = device.nvs.getUShort("cycle", 0);
+        if (lib.validCycle(interval)) lib.cycle = interval;
+        if (SD.exists(SdIncoming)) SD.remove(SdIncoming);
+        if (SD.exists(SdDir)) {
+            File dir = SD.open(SdDir);
+            while (dir && dir.isDirectory()) {
+                bool folder = false;
+                String path = dir.getNextFileName(&folder);
+                if (!path.length()) break;
+                if (folder) continue;
+                int id = lib.identify(path.c_str() + path.lastIndexOf('/') + 1);
+                if (id >= 0) lib.add(id);
+            }
+        }
+        unsigned id = device.nvs.getUShort("selected", 0);
+        if (!lib.has(id)) id = lib.find(1);
+        while (lib.count) {
+            lib.slot = id;
+            if (inspect(SD, cardPath(id).c_str(), device.current)) {
+                device.onCard = true;
+                device.fault = false;
+                break;
+            }
+            device.fault = true;
+            lib.skip(id);
+            id = lib.neighbor(true);
         }
     }
     if (!device.onCard && device.mounted && existsOnFlash(Current))

@@ -2,6 +2,7 @@
 #include "modes.h"
 #include "access.h"
 #include <esp_wifi.h>
+#include <mdns.h>
 #ifdef CYD_SELFTEST
 #include "../tests/selftest.h"
 #elif defined(CYD_FACE_TEST)
@@ -11,6 +12,22 @@
 namespace {
 uint32_t startup, reconnect;
 bool connecting = false;
+
+// ESP-IDF listens for station address changes and re-announces services.
+void advertise() {
+    static bool initialized = false;
+    static uint32_t lastTry = 0;
+    if (device.mdns || !WiFi.isConnected() || (lastTry && millis() - lastTry < 30000)) return;
+    lastTry = millis();
+    if (!initialized) initialized = mdns_init() == ESP_OK;
+    if (initialized && mdns_hostname_set(dashboard::Host) == ESP_OK &&
+        mdns_service_add("CYD Studio", "_http", "_tcp", 80, nullptr, 0) == ESP_OK) {
+        Lock guard(device.mutex);
+        device.mdns = true;
+        Serial.printf("[mDNS] http://%s/\n", dashboard::Local);
+    } else
+        Serial.println("[mDNS] IP only, retrying");
+}
 
 void station(const Network& net) {
     if (WiFi.getMode() & WIFI_STA) WiFi.disconnect(false, false);
@@ -51,11 +68,14 @@ void networkTick() {
         WiFi.reconnect();
         reconnect = millis();
     }
+    advertise();
     IPAddress now = WiFi.isConnected() ? WiFi.localIP() : IPAddress();
     if (now != last) {
         last = now;
         Serial.printf("[WiFi] station=%s\n", now.toString().c_str());
         Lock guard(device.mutex);
+        device.homeIP = uint32_t(now);
+        device.pairing.clear();
         if (!device.current.size) reloadDisplay();
     }
 }
@@ -75,6 +95,7 @@ void setup() {
                           IPAddress(info.wifi_ap_staipassigned.ip.addr).toString().c_str());
     });
     WiFi.persistent(false);
+    WiFi.setHostname(dashboard::Host);
     // Keep the native DHCP server and its lease range on the default AP network.
     IPAddress ap(192, 168, 4, 1);
     bool ready = WiFi.softAP(ApName, AccessKey, 6, false, 4);
@@ -85,9 +106,8 @@ void setup() {
                   ready ? "OK" : "ERROR");
     station(device.network);
     modes::init();
-    showAddress(true);
+    beginWelcome();
     restoreMedia();
-    showAddress();
     modes::networkTick();
     startup = millis();
     bool server = ready && startHttp();
@@ -103,7 +123,10 @@ void loop() {
         networkTick();
         modes::networkTick();
     }
-    if (!started && millis() - startup >= 3500) started = true;
+    if (!started && millis() - startup >= 2100) started = true;
+#if !defined(CYD_FACE_TEST) && !defined(CYD_SELFTEST)
+    modes::usbTick();
+#endif
     displayTick(!started);
 #ifdef CYD_SELFTEST
     if (started) diagnostic::tick();

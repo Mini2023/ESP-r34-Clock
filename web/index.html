@@ -5,27 +5,36 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#101113">
   <title>CYD Studio</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%239aefcc'/%3E%3Cpath fill='%23101616' d='M6 9h20v14H6z'/%3E%3Cpath fill='%239aefcc' d='M10 12h3v5h-3zm9 0h3v5h-3zm-6 6h6v2h-6z'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="/style.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
   <header><div class="wrap top">
-    <h1><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10"/><path d="M8 11h20v14H8z M13 16h3v3h-3z" fill="#121615" fill-rule="evenodd"/><path d="M10 23l5-4 3 2 5-6 3 4v4Z" fill="var(--green)"/></svg>CYD <span>Studio</span></h1>
+    <h1><svg class="logo" viewBox="0 0 36 36" aria-hidden="true"><rect width="36" height="36" rx="10"/><path d="M7 10h22v16H7z" fill="#121615"/><path d="M11 13h3v6h-3zm11 0h3v6h-3zm-7 7h6v2h-6z" fill="var(--green)"/></svg>CYD <span>Studio</span></h1>
     <div id="connection"><i></i><span id="state">Verbinde …</span></div>
     <button id="network" class="outline" aria-label="Netzwerk und Gerät"><b data-icon="wifi"></b><span>Netzwerk</span></button>
   </div></header>
+  <div class="wrap setup" id="onboarding" hidden>
+    <div><strong>Willkommen bei CYD Studio</strong><p>Verbinde das Display mit deinem WLAN. So bleiben Uhrzeit und Wetter aktuell.</p></div>
+    <button class="outline" id="setupHome">WLAN einrichten</button>
+    <button class="plain" id="later" aria-label="Später einrichten"><b data-icon="close"></b></button>
+  </div>
   <nav class="wrap" aria-label="Anzeigemodus">
     <div id="modes" class="segments">
       <button disabled data-mode="3"><b data-icon="pixel"></b>Pixeluhr</button>
       <button disabled data-mode="2"><b data-icon="sun"></b>Wetter</button>
+      <button disabled data-mode="4"><b data-icon="timer"></b>Pomodoro</button>
+      <button disabled data-mode="5"><b data-icon="counter"></b>Live-Counter</button>
+      <button disabled data-mode="6"><b data-icon="monitor"></b>USB</button>
+      <button disabled data-mode="7"><b data-icon="music"></b>Spotify</button>
       <button disabled data-mode="0"><b data-icon="image"></b>Medien</button>
     </div>
   </nav>
   <main class="wrap">
     <section class="card editor">
       <div class="row heading">
-        <h2>Vorschau</h2>
+        <h2 id="previewTitle">Vorschau</h2>
         <span class="size" id="resolution">320 × 240 px</span>
         <button id="zoom" class="plain" aria-label="Vorschau vergrößern" title="Vergrößern"><b data-icon="zoom"></b></button>
       </div>
@@ -33,6 +42,12 @@
         <canvas id="screen" width="320" height="240" aria-label="Medienvorschau"></canvas>
         <canvas id="face" width="320" height="240" aria-label="Vorschau des gewählten Modus" hidden></canvas>
         <button id="shrink" class="outline" aria-label="Vorschau schließen"><b data-icon="close"></b></button>
+      </div>
+      <div id="harborControls" hidden>
+        <span>Nur Vorschau</span>
+        <div class="segments" role="group" aria-label="Tageszeit in der Vorschau" id="daypart">
+          <button aria-pressed="true">Live</button><button>Morgen</button><button>Tag</button><button>Abend</button><button>Nacht</button>
+        </div>
       </div>
       <div id="mediaTools">
       <div class="row meta">
@@ -56,22 +71,39 @@
       </div>
       <div id="clockTools" hidden>
         <div id="styleRow" hidden>
-          <div id="styleLabel">Design</div>
+          <div id="styleLabel">Hintergrund</div>
           <div id="style" role="group" aria-labelledby="styleLabel">
             <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Nacht</button>
             <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Klassik</button>
             <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Sakura</button>
             <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Blau</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Polarlicht</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Wolken</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Weiß</button>
+            <button type="button"><canvas width="320" height="240" aria-hidden="true"></canvas>Hafen</button>
+          </div>
+          <div class="row preference"><label for="pack">Figuren</label>
+            <select id="pack">
+              <option value="0">Passend zum Design</option>
+              <option value="1">Original</option><option value="2">Blau</option>
+              <option value="3">Sternengilde</option><option value="4">Campus</option><option value="5">Perle</option>
+            </select>
           </div>
         </div>
-        <div class="row preference"><span>Zeitformat</span>
+        <div class="row preference" id="formatRow"><span>Zeitformat</span>
           <div class="segments" id="twelve" role="group" aria-label="Zeitformat"><button>24 h</button><button>12 h</button></div>
+        </div>
+        <div class="row preference" id="dateRow"><span>Wochentag & Datum</span>
+          <button id="date" role="switch" class="switch" aria-label="Wochentag und Datum anzeigen" aria-checked="false"></button>
         </div>
         <div class="row preference" id="secondsRow"><span>Sekunden</span>
           <button id="seconds" role="switch" class="switch" aria-label="Sekunden anzeigen" aria-checked="true"></button>
         </div>
       </div>
       <div id="weatherTools" hidden>
+        <div class="row preference"><span>Temperatur</span>
+          <div class="segments" id="fahrenheit" role="group" aria-label="Temperatur"><button>°C</button><button>°F</button></div>
+        </div>
         <form id="location">
           <label for="city">Ort oder Postleitzahl</label>
           <div class="row"><input type="text" id="city" placeholder="z. B. Berlin, DE" maxlength="40" minlength="2" required>
@@ -96,6 +128,105 @@
         <div class="segments" id="rotation" role="group" aria-label="Displayrotation">
           <button aria-pressed="true">0°</button><button>90°</button><button>180°</button><button>270°</button>
         </div>
+        <details id="evening">
+          <summary><b data-icon="moon"></b>Abendlicht<output id="nightState">Aus</output></summary>
+          <form id="nightForm">
+            <div class="row field">Zeitplan aktiv<button type="button" class="switch" id="nightEnabled" role="switch" aria-label="Zeitplan aktivieren" aria-checked="false"></button></div>
+            <div id="skyline"><div id="scheduleBar"></div></div>
+            <div class="row hours"><span>0 Uhr</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+            <div class="times"><label>Ab<select id="nightStart"></select></label><label>Bis<select id="nightEnd"></select></label></div>
+            <div class="row field"><label for="nightLevel">Helligkeitslimit</label><output id="nightLimit"></output></div>
+            <div class="row slider"><b data-icon="moon"></b><input type="range" min="1" max="30" id="nightLevel"><b data-icon="sun"></b></div>
+            <p id="nightHint"></p>
+            <div class="row nightActions" hidden id="nightActions"><button type="button" id="undoNight" class="outline">Verwerfen</button><button id="saveNight" class="primary">Speichern</button></div>
+            <p id="nightFeedback" class="feedback" role="status" hidden></p>
+          </form>
+        </details>
+      </section>
+      <section class="card controls desk" id="timerCard" hidden>
+        <div class="row heading"><b data-icon="timer"></b><h2>Pomodoro</h2><output id="remaining"></output></div>
+        <form id="pomodoro">
+          <div class="duration">
+            <label>Fokus · Min.<input type="number" id="focus" min="1" max="99" required></label>
+            <label>Erholung · Min.<input type="number" id="rest" min="1" max="99" required></label>
+          </div>
+          <div class="row actions">
+            <button type="submit" class="primary" id="toggleTimer">Start</button>
+            <button type="button" class="outline" id="resetTimer">Zurücksetzen</button>
+          </div>
+          <button type="button" class="outline" id="saveDuration" hidden>Dauer speichern</button>
+        </form>
+        <p id="timerHint"></p>
+      </section>
+      <section class="card controls desk" id="counterCard" hidden>
+        <div class="row heading"><b data-icon="counter"></b><h2>Live-Counter</h2></div>
+        <form id="counterSetup" autocomplete="off">
+          <label>Quelle<select id="provider">
+            <option value="1">GitHub · Stars</option><option value="2">Bitcoin · Preis</option>
+            <option value="3">YouTube · Abonnenten</option><option value="4">Twitch · Follower</option>
+          </select></label>
+          <label id="targetRow"><span id="targetLabel">Repository</span><input id="target" maxlength="140" spellcheck="false" autocapitalize="off"></label>
+          <label id="currencyRow" hidden>Währung<select id="currency"><option>EUR</option><option>USD</option></select></label>
+          <label id="clientRow" hidden>Client-ID<input id="clientId" maxlength="64" spellcheck="false" autocapitalize="off"></label>
+          <label id="secretRow" hidden><span id="secretLabel"></span><input id="secret" type="password" maxlength="128" autocomplete="new-password"></label>
+          <p id="sourceHint"></p>
+          <button id="saveCounter" class="primary">Quelle speichern</button>
+        </form>
+        <div class="row preference"><span>Zeitstempel</span>
+          <button id="showStamp" role="switch" class="switch" aria-label="Zeitstempel anzeigen" aria-checked="true"></button>
+        </div>
+        <p id="counterState" role="status"></p>
+        <button class="outline" id="connectCounter" hidden>Heimnetz einrichten</button>
+        <div class="row weatherActions">
+          <button id="refreshCounter" class="outline compact">Aktualisieren</button>
+          <button id="clearCounter">Quelle entfernen</button>
+        </div>
+      </section>
+      <section class="card controls desk" id="spotifyCard" hidden>
+        <div class="row heading"><b data-icon="music"></b><h2>Spotify</h2><output id="musicState"></output></div>
+        <div id="musicTrack" hidden>
+          <strong id="musicTitle"></strong><span id="musicArtist"></span>
+          <div class="row actions" id="transport">
+            <button class="outline" aria-label="Vorheriger Titel"><b data-icon="previous"></b></button>
+            <button class="primary" aria-label="Wiedergabe"><b id="playIcon"></b></button>
+            <button class="outline" aria-label="Nächster Titel"><b data-icon="next"></b></button>
+          </div>
+          <a id="openTrack" target="_blank" rel="noopener noreferrer">Spotify öffnen ↗</a>
+        </div>
+        <div class="row preference"><span>Albumcover anzeigen</span>
+          <button id="cover" role="switch" class="switch" aria-label="Albumcover anzeigen" aria-checked="true"></button>
+        </div>
+        <p id="musicHint" role="status"></p>
+        <button id="musicWifi" class="outline" hidden>Heimnetz einrichten</button>
+        <div id="musicSetup" hidden>
+          <p>Erstelle mit Spotify Premium eine eigene App für die Web API im <a href="https://developer.spotify.com/dashboard" target="_blank" rel="noopener noreferrer">Spotify Developer Dashboard ↗</a>. Trage diese Redirect URI ein und speichere sie.</p>
+          <code id="redirectURI">http://127.0.0.1:43821/callback</code>
+          <form id="musicStart" autocomplete="off">
+            <label>Client ID<input id="musicClient" placeholder="32 Zeichen aus der App" maxlength="32" pattern="[a-fA-F0-9]{32}" autocapitalize="off" spellcheck="false" required></label>
+            <button id="prepareLink" class="primary">Anmeldung vorbereiten</button>
+          </form>
+          <form id="musicFinish" hidden autocomplete="off">
+            <a id="authorize" target="_blank" rel="noopener noreferrer">Bei Spotify anmelden ↗</a>
+            <p>Bestätige den Zugriff. Die lokale Zielseite ist absichtlich nicht erreichbar. Kopiere die vollständige Adresse aus dem neuen Tab und füge sie innerhalb von fünf Minuten hier ein.</p>
+            <label>Rückgabeadresse<input type="password" id="musicCallback" autocomplete="off" placeholder="http://127.0.0.1:43821/…" required></label>
+            <div class="row actions"><button type="button" class="outline" id="musicCancel">Zurück</button><button class="primary" id="musicSave">Verbinden</button></div>
+          </form>
+        </div>
+        <p id="musicError" role="alert" hidden></p>
+        <button id="unlink" class="outline" hidden>Verbindung trennen</button>
+      </section>
+      <section class="card controls desk" id="usbCard" hidden>
+        <div class="row heading"><b data-icon="monitor"></b><h2>PC über USB</h2></div>
+        <div class="row field">CPU<output id="cpu"></output></div>
+        <div class="row field">GPU<output id="gpu"></output></div>
+        <div class="row field">Arbeitsspeicher<output id="ram"></output></div>
+        <label>Ansicht<select id="metric">
+          <option value="0">CPU + GPU</option><option value="1">RAM im Fokus</option><option value="2">Wechsel alle 5 s</option>
+        </select></label>
+        <p id="usbHint"></p>
+        <p>USB-Datenkabel anschließen und am PC im Projektordner den Helfer starten. Passe den Port an dein Gerät an.</p>
+        <code>python3 tools/usb-stats.py /dev/ttyUSB0</code>
+        <p>Benötigt pyserial, außerhalb von Linux zusätzlich psutil. Den seriellen Monitor vorher schließen.</p>
       </section>
       <section class="card controls" id="timeCard" hidden>
         <div class="row heading"><b data-icon="clock"></b><h2>Zeit & Verbindung</h2></div>
@@ -115,6 +246,20 @@
         <div class="row field"><label for="speed">GIF-Geschwindigkeit</label><output for="speed" id="speedValue">1,0×</output></div>
         <div class="row slider"><b data-icon="slow"></b><input type="range" min="25" max="300" step="5" value="100" id="speed"><b data-icon="fast"></b></div>
       </section>
+      <section class="card desk" id="library" hidden>
+        <div class="row heading"><b data-icon="image"></b><h2>SD-Bibliothek</h2><output id="itemCount"></output></div>
+        <div class="row actions">
+          <button class="outline" id="prevItem"><b data-icon="slow"></b>Zurück</button>
+          <select id="item" aria-label="Medium auswählen"></select>
+          <button class="outline" id="nextItem">Weiter<b data-icon="fast"></b></button>
+        </div>
+        <label>Automatischer Wechsel<select id="cycle">
+          <option value="0">Aus</option><option value="15">Alle 15 Sekunden</option>
+          <option value="30">Alle 30 Sekunden</option><option value="60">Jede Minute</option>
+          <option value="300">Alle 5 Minuten</option>
+        </select></label>
+        <p>Jeder Upload fügt ein Medium hinzu. Im Touch-Menü kannst du auch ohne Handy wechseln. Pause hält die Wiedergabe und den Wechsel an.</p>
+      </section>
       <section class="card memory" id="memory">
         <div class="row heading"><b data-icon="disk"></b><h2 id="storage">Speicher</h2><span id="free"></span></div>
         <div class="gauge"><div id="usage"></div><div id="incoming"></div></div>
@@ -122,29 +267,62 @@
       </section>
     </aside>
   </main>
-  <footer class="wrap row"><span id="address">CYD-Display</span><span>ESP32-2432S028R</span></footer>
+  <footer class="wrap row"><span id="address">CYD-Display</span><button id="guide">Bedienhilfe</button></footer>
+  <dialog id="help">
+    <div class="row heading"><b data-icon="pixel"></b><h2>Am Display</h2><button class="plain" aria-label="Schließen" id="closeHelp"><b data-icon="close"></b></button></div>
+    <dl>
+      <dt>Seitlich wischen</dt><dd>Blättere durch die sieben Modi.</dd>
+      <dt>Nach unten wischen</dt><dd>Springe über die Schnellwahl direkt zum Ziel. Im Medienmodus blätterst du nach oben oder unten durch die SD-Bibliothek.</dd>
+      <dt>Einmal tippen</dt><dd>Öffnet das Menü. Tippe auf den Modusnamen für die Schnellwahl oder oben links auf QR, um ein Gerät zu verbinden.</dd>
+      <dt>Pomodoro</dt><dd>Tippe unten auf die Schaltfläche, um den Timer zu starten, anzuhalten oder fortzusetzen.</dd>
+      <dt>Spotify</dt><dd>Steuere die Wiedergabe mit den drei Tasten unten. Tippe auf den Titel, um das Cover ein- oder auszuschalten.</dd>
+      <dt>Abendlicht</dt><dd>Unter Display kannst du einen Zeitplan einstellen. Halte die Tasten gedrückt, um schneller durch die Zeiten zu blättern.</dd>
+      <dt>Touch kalibrieren</dt><dd>Halte das Display im Vollbild gut zwei Sekunden gedrückt und tippe dann auf die beiden Kreuze.</dd>
+    </dl>
+    <p>CYD Studio · Hafen · ESP32-2432S028R</p>
+  </dialog>
   <dialog id="settings">
     <div class="row heading"><h2>Netzwerk & Gerät</h2><button class="plain" aria-label="Schließen" id="close"><b data-icon="close"></b></button></div>
-    <div class="row field"><strong>CYD-Display</strong><span id="ap">192.168.4.1</span></div>
-    <p>Der eigene Access Point bleibt aktiv. Für den Zugriff im Heimnetz gilt dasselbe Passwort wie für CYD-Display.</p>
-    <div class="row field"><strong>Heimnetz</strong><span id="station"></span></div>
-    <form id="wifi">
-      <label>WLAN-Name (2,4 GHz)<input id="ssid" maxlength="32" required autocomplete="off"></label>
-      <label>WLAN-Passwort<input type="password" id="key" minlength="8" maxlength="63" required autocomplete="new-password"></label>
-      <p>Nur in einem vertrauenswürdigen Netz einrichten. Die Verbindung nutzt HTTP.</p>
-      <button class="primary">Verbinden</button>
-      <button class="outline" type="button" id="forget">Heimnetz entfernen</button>
-    </form>
-    <p class="feedback" id="wifiFeedback" role="status"></p>
+    <div class="homebox">
+      <strong id="homeTitle">Heimnetz</strong>
+      <a id="homeLink" href="http://cyd-display.local/" hidden>cyd-display.local</a>
+      <a id="station"></a>
+      <p>Tippe am Display auf <strong>QR</strong>, um ein weiteres Gerät anzumelden.</p>
+    </div>
+    <details id="join">
+      <summary>WLAN einrichten</summary>
+      <p>Direktzugang über das WLAN <strong>CYD-Display</strong> unter <span id="ap">192.168.4.1</span></p>
+      <form id="wifi">
+        <label>WLAN-Name (2,4 GHz)<input id="ssid" maxlength="32" required autocomplete="off"></label>
+        <label>WLAN-Passwort<input type="password" id="key" minlength="8" maxlength="63" required autocomplete="new-password"></label>
+        <p>Eine Änderung meldet alle Browser ab und widerruft den Home-Assistant-Schlüssel. Nur im vertrauten Netz einrichten (HTTP).</p>
+        <button class="primary">Verbinden</button>
+        <button class="outline" type="button" id="forget">Heimnetz entfernen</button>
+      </form>
+      <p class="feedback" id="wifiFeedback" role="status"></p>
+    </details>
+    <details id="assistant">
+      <summary>Home Assistant</summary>
+      <p>Lege <strong>cyd.yaml</strong> in <strong>config/packages</strong> ab. Aktiviere Pakete in deiner configuration.yaml.</p>
+      <label id="ipLabel"><input type="checkbox" id="useIP"> Heimnetz-IP statt .local verwenden</label>
+      <button class="outline" id="package">Paket laden</button>
+      <p>Der Schlüssel erlaubt Status, Display, Helligkeit, Modus und Timer. Kopiere die einmal angezeigte Zeile in <strong>secrets.yaml</strong> und starte Home Assistant neu.</p>
+      <label id="secretLine" hidden>Zum Kopieren antippen<input readonly autocomplete="off" id="haSecret" spellcheck="false"></label>
+      <button class="outline" id="token"></button>
+      <p class="feedback" id="haFeedback" role="status"></p>
+    </details>
     <div class="row field"><span>Displayfarben invertieren</span><button id="invert" class="switch" role="switch" aria-label="Farben invertieren" aria-checked="false"></button></div>
+    <div class="sessions"><button id="logout">Abmelden</button><button id="revoke">Alle Browser abmelden</button></div>
+    <p class="feedback" id="accountFeedback" role="status"></p>
   </dialog>
   <dialog id="login">
     <form id="auth">
-      <h2>CYD entsperren</h2>
-      <p>Gib das Passwort des Access Points CYD-Display ein.</p>
-      <label>Gerätepasswort<input id="access" type="password" autocomplete="current-password" maxlength="63" required></label>
-      <p class="feedback" id="authMessage"></p>
+      <div class="row heading"><b data-icon="wifi"></b><h2>CYD im Heimnetz</h2></div>
+      <p>Tippe auf das Display und dann oben links auf <strong>QR</strong>. Scanne den QR-Code oder gib hier den sechsstelligen Einmalcode ein.</p>
+      <label>Einmalcode oder Gerätepasswort<input id="access" type="password" autocomplete="one-time-code" maxlength="63" required autofocus></label>
+      <p class="feedback" id="authMessage" role="alert"></p>
       <button class="primary">Anmelden</button>
+      <p>Dieser Browser bleibt bis zu 30 Tage angemeldet. Nutze das Dashboard nur im vertrauten Heimnetz (HTTP).</p>
     </form>
   </dialog>
 </body>

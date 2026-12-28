@@ -2,6 +2,7 @@
 #include "modes.h"
 #include "theme.h"
 #include "touch.h"
+#include "spotify.h"
 #include "mode_state.h"
 
 namespace {
@@ -13,7 +14,8 @@ uint16_t seekFrame = 0;
 // Remaining GIF time in hundredths of a millisecond at normal speed.
 // A pause freezes even long delays and speed changes take effect immediately.
 uint32_t lastTick = 0, remaining = 0;
-int brightness = -1, power = -1, rotation = -1, inversion = -1;
+rhythm::Fade backlight;
+int power = -1, rotation = -1, inversion = -1;
 constexpr int Backlight = 21;
 
 void message(int y, const String& text, uint16_t color, int font = 2) {
@@ -66,32 +68,49 @@ void initDisplay() {
     panel.setSwapBytes(true);
     panel.invertDisplay(device.settings.invert);
     panel.fillScreen(TFT_BLACK);
-    ledcWrite(0, device.settings.power ? (device.settings.brightness * 255 + 50) / 100 : 0);
+    // The first complete frame is drawn while the backlight is off.
     Serial.printf("[LCD] ILI ID %02x%02x, %dx%d\n", panel.readcommand8(0xd3, 2),
                   panel.readcommand8(0xd3, 3), panel.width(), panel.height());
 }
 
-void showAddress(bool starting) {
+// Inspecting a large SD file can take seconds. Show a complete frame first
+// and cap the initial level while the clock may still be unsynchronised.
+void beginWelcome() {
+    Lock lock(device.mutex);
+    const auto& s = device.settings;
+    if (!s.power) return;
+    const auto& night = modes::state.night;
+    modes::welcome(panel, true);
+    int level = std::min<int>(12, night.target(s.brightness, night.start));
+    backlight.duty = (level * 255 + 50) / 100;
+    backlight.last = millis();
+    ledcWrite(0, backlight.duty);
+}
+
+static void emptyDisplay() {
     const theme::Colors c(modes::state.style);
     panel.fillScreen(c.bg);
     const int x = panel.width() / 2, y = panel.height() / 2;
     theme::star(panel, x - 24, y - 94, c.text);
     theme::star(panel, x + 24, y - 94, c.text);
     theme::star(panel, x, y - 94, theme::Gold);
-    theme::center(panel, y - 75, ApName, c.text, 4);
+    bool home = WiFi.isConnected();
+    theme::center(panel, y - 75, home ? "Dashboard im Heimnetz" : ApName, c.text, home ? 2 : 4);
     theme::board(panel, x - 98, y - 40, 196, 42, TFT_WHITE);
-    theme::center(panel, y - 32, WiFi.softAPIP().toString().c_str(), theme::Ink, 4);
-    if (WiFi.isConnected()) {
-        theme::center(panel, y + 18, "WLAN", c.text);
-        theme::center(panel, y + 37, WiFi.localIP().toString().c_str(), c.text, 4);
+    theme::center(panel, y - 32, (home ? WiFi.localIP() : WiFi.softAPIP()).toString().c_str(),
+                  theme::Ink, 4);
+    if (home) {
+        if (device.mdns) theme::center(panel, y + 15, dashboard::Local, c.text);
+        theme::center(panel, y + 38, "Antippen und QR waehlen", c.text);
+    } else {
+        theme::center(panel, y + 18, "Mit CYD-Display verbinden", c.text);
+        theme::center(panel, y + 38, "Heimnetz im Dashboard einrichten", c.text);
     }
     theme::center(panel, y + 80,
-                  starting              ? "Wird gestartet ..."
-                  : !device.mounted     ? "Speicherfehler"
-                  : device.fault        ? "Datei defekt - neu hochladen"
-                  : device.current.size ? "Medium geladen"
-                  : device.sd           ? "SD bereit zum Upload"
-                                        : "Bereit zum Upload",
+                  !device.mounted ? "Speicherfehler"
+                  : device.fault  ? "Datei defekt - neu hochladen"
+                  : device.sd     ? "SD bereit zum Upload"
+                                  : "Bereit zum Upload",
                   c.text);
 }
 
@@ -114,47 +133,66 @@ void displayTick(bool starting) {
     Lock lock(device.mutex);
     const Settings& s = device.settings;
     if (inversion != s.invert) panel.invertDisplay(inversion = s.invert);
-    if (power != s.power || brightness != s.brightness) {
-        power = s.power;
-        brightness = s.brightness;
-        panel.writecommand(power ? TFT_DISPON : TFT_DISPOFF);
-        ledcWrite(0, power ? (brightness * 255 + 50) / 100 : 0);
-    }
     uint32_t now = millis(), elapsed = now - lastTick;
     lastTick = now;
+    modes::tick(now);
+    const auto& m = modes::state;
+    if (power != s.power) {
+        if (!s.power && modes::active() == modes::Spotify) {
+            spotify::leave();
+            reset = true;
+        }
+        power = s.power;
+        panel.writecommand(power ? TFT_DISPON : TFT_DISPOFF);
+    }
+    // With no clock yet, avoid a burst of daylight brightness after a power cut.
+    const int level =
+        m.night.target(s.brightness, m.slot < 0 && m.night.enabled ? m.night.start : m.slot);
+    if (backlight.step(power ? (level * 255 + 50) / 100 : 0, now)) ledcWrite(0, backlight.duty);
 
     if (rotation != s.rotation) {
         rotation = s.rotation;
         panel.setRotation((1 + rotation) % 4);
         reloadDisplay();
     }
-    static bool skipSplash = false, hadLan = false;
+    static bool skipSplash = false;
     if (touch::tick(panel)) {
         skipSplash = true;
         return;
     }
     if (!power) return;
     if (starting && !skipSplash) {
-        if (hadLan != WiFi.isConnected()) {
-            hadLan = WiFi.isConnected();
-            showAddress();
-        }
+        modes::welcome(panel, false);
         return;
     }
-    if (modes::active() != modes::Media) {
+    // Briefly show the finish even if the user has swiped away. Leave menus
+    // and a sleeping panel alone, then restore the selected face or GIF.
+    static bool celebrating = false;
+    bool overlay = modes::state.timer.celebration && modes::active() != modes::Timer;
+    if (overlay != celebrating) {
+        if (overlay)
+            resumeDisplay(s.paused);
+        else
+            reset = true;
+        celebrating = overlay;
+    }
+    if (overlay || modes::active() != modes::Media) {
         modes::render(panel, reset);
         reset = false;
         return;
     }
+    if (!reset && !s.paused && device.onCard && device.library.advance(elapsed)) stepMedia(true, false);
     if (reset) {
         reset = false;
         still = !device.current.size;
         if (still) {
-            showAddress();
+            emptyDisplay();
             return;
         }
         panel.fillScreen(TFT_BLACK);
         stream.file = openMedia();
+        stream.check = true;
+        stream.offset = stream.crc = 0;
         if (!stream.file || !decoder.header(stream)) {
             error();
             return;
@@ -199,6 +237,13 @@ void displayTick(bool starting) {
                       decoder.frame, decoder.info.frames, millis());
     }
 #endif
+    if (stream.check && !decoder.mask && decoder.frame == decoder.info.frames) {
+        stream.check = false;
+        if (stream.offset != device.current.size || stream.crc != decoder.info.crc) {
+            error();
+            return;
+        }
+    }
     if (!decoder.mask && decoder.info.frames == 1) {
         still = true;
         stream.file.close();

@@ -24,7 +24,7 @@ bool exchange(const char* body, int expected, int mode = -1) {
         if (row == "\r" || !row.length()) break;
         if (row.startsWith("Content-Length: ")) length = row.substring(16).toInt();
     }
-    static char buf[1024];
+    static char buf[2600];
     if (!length || length >= sizeof buf || client.readBytes(buf, length) != length) return false;
     buf[length] = 0;
     client.stop();
@@ -54,9 +54,15 @@ void run(void*) {
     bool pass = exchange(setting, 200);
     pass &= exchange("mode=9", 400);
     pass &= exchange("mode=1", 400);
-    pass &= exchange("style=4", 400);
+    pass &= exchange("style=8", 400);
+    pass &= exchange("pack=6", 400);
+    pass &= exchange("metric=3", 400);
+    pass &= exchange("cover=2", 400);
+    pass &= exchange("spotify=skip", 400);
+    pass &= exchange("fahrenheit=2", 400);
+    pass &= exchange("showStamp=2", 400);
     pass &= exchange("city=bad/location", 400);
-    for (int id : {0, 2, 3, initial}) {
+    for (int id : {0, 2, 3, 4, 5, 6, 7, initial}) {
         snprintf(setting, sizeof setting, "mode=%d", id);
         pass &= exchange(setting, 200);
         delay(700);

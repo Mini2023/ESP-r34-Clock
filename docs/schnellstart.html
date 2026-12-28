@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<title>CYD Studio · Schnellstart</title>
+<style>
+@page{size:105mm 148mm;margin:0}
+@font-face{font-family:Studio;src:url(../web/sans.woff) format("woff");font-weight:100 900}
+*{box-sizing:border-box}
+body{margin:0;color:#12243c;background:#eaedf0;font:470 9pt/1.36 Studio,sans-serif;letter-spacing:-.009em;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+article{width:105mm;height:148mm;background:white;margin:auto;position:relative;padding:7mm;break-after:page;--tint:#d7f6eb;--accent:#116556}
+article:last-of-type{--tint:#e1ebff;--accent:#254cad;break-after:auto}
+header,section,li,footer{display:flex;align-items:center}
+header{height:8mm;gap:2mm}
+.brand{font-size:13pt;font-weight:780;letter-spacing:-.035em}
+.brand span{font-weight:480}
+header svg{width:8mm;height:8mm}
+header b{margin-left:auto;text-transform:uppercase;font-size:7.3pt;letter-spacing:.13em;color:var(--accent)}
+section{position:relative;margin:4.7mm 0;gap:3mm}
+section div{flex:1}
+h1,h2,p{margin:0}
+h1{font-size:22.5pt;letter-spacing:-.045em;line-height:1.04;font-weight:780;margin:0 0 2mm}
+section img{width:42mm;height:32.5mm;border:1.8mm solid #12243c;border-radius:3mm;box-shadow:0 1.4mm 0 #b6c4cd;image-rendering:pixelated}
+ol,ul{list-style:none;padding:0;margin:0;border-top:.3mm solid #d5dfe6}
+li{align-items:flex-start;gap:3mm;margin-top:3.4mm}
+li>div{flex:1}
+li i{display:flex;width:7mm;height:7mm;flex-shrink:0;align-items:center;justify-content:center;background:var(--tint);border-radius:1.6mm;color:var(--accent);font-style:normal;font-weight:750;font-size:10pt}
+li svg{width:5mm;height:5mm;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+h2{font-size:10.4pt;letter-spacing:-.02em;line-height:1.2;font-weight:740;margin-bottom:.6mm}
+strong{font-weight:700}
+footer{position:absolute;bottom:7mm;left:7mm;right:7mm;min-height:17mm;padding:2.5mm 3.5mm;border-radius:2.2mm;background:var(--tint);font-size:8.5pt}
+footer b,a{color:var(--accent);font-weight:720}
+a{text-decoration:none}
+@media screen{article{margin:5mm auto}}
+</style>
+<article>
+  <header>
+    <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#9aefcc"/><path fill="#12243c" d="M6 9h20v14H6z"/><path fill="#9aefcc" d="M10 12h3v5h-3zm9 0h3v5h-3zm-6 6h6v2h-6z"/></svg>
+    <div class="brand">CYD <span>Studio</span></div><b>Schnellstart &nbsp; 01</b>
+  </header>
+  <section>
+    <div><h1>Hallo!</h1><p>Schließe dein Display per USB an. Tippe auf den Bildschirm und dann oben links auf <strong>QR</strong>.</p></div>
+    <img src="readme/start.png" alt="Startbildschirm mit drei Figuren">
+  </section>
+  <ol>
+    <li><i>1</i><div><h2>Mit dem Display verbinden</h2><p>Tippe auf <strong>WLAN-Code</strong>. Scanne den Code mit dem Handy und bleibe im WLAN <strong>CYD-Display</strong>, auch wenn „Kein Internet“ erscheint.</p></div></li>
+    <li><i>2</i><div><h2>Heimnetz einrichten</h2><p>Tippe am Display auf <strong>Dashboard</strong> und scanne den zweiten Code. Wähle im Browser <strong>WLAN einrichten</strong> und gib dein 2,4-GHz-WLAN ein.</p></div></li>
+    <li><i>3</i><div><h2>Im Heimnetz anmelden</h2><p>Wechsle zurück ins Heimnetz. Scanne den neuen Code unter <strong>QR</strong> und setze ein Lesezeichen.</p></div></li>
+  </ol>
+  <footer><p><b>Am PC</b> &nbsp; Öffne <a href="http://cyd-display.local/">http://cyd-display.local/</a> oder die IP unter <strong>QR</strong>. Gib den sechsstelligen Einmalcode ein.</p></footer>
+</article>
+<article>
+  <header>
+    <svg viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#b9d1ff"/><path fill="#12243c" d="M6 9h20v14H6z"/><path fill="#b9d1ff" d="M10 12h3v5h-3zm9 0h3v5h-3zm-6 6h6v2h-6z"/></svg>
+    <div class="brand">CYD <span>Studio</span></div><b>Bedienung &nbsp; 02</b>
+  </header>
+  <section>
+    <div><h1>Sieben<br>Ansichten</h1><p>Wische zur Seite, um den Modus zu wechseln.</p></div>
+    <img src="readme/spotify-grid.png" alt="Schnellwahl der sieben Modi mit Spotify">
+  </section>
+  <ul>
+    <li><i><svg viewBox="0 0 24 24"><path d="M12 3v17m-7-7 7 7 7-7"/></svg></i><div><h2>Direkt zum Ziel</h2><p>Wische nach unten für die Schnellwahl. Im Medienmodus blätterst du so durch deine Bilder. Tippe dort im Menü auf den Modusnamen.</p></div></li>
+    <li><i><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/><path stroke-width="4" d="M9 5v2m6 4v2m-8 4v2"/></svg></i><div><h2>Dein Stil</h2><p>Tippe auf die Uhr und dann auf <strong>Design</strong>. Wähle Hintergrund und Figuren mit den Pfeilen. <strong>Hafen</strong> wechselt seine Farben im Tagesverlauf.</p></div></li>
+    <li><i><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10ZM17 3v5m-2.5-2.5h5"/></svg></i><div><h2>Für die Nacht</h2><p>Tippe auf <strong>Display</strong>, dann auf <strong>Abendlicht</strong>. Aktiviere den Zeitplan und speichere Uhrzeiten und Helligkeit.</p></div></li>
+  </ul>
+  <footer><p><b>Fokuszeit</b> &nbsp; Tippe beim Pomodoro unten auf Start. Nach Ablauf kannst du dort die Pause starten.</p></footer>
+</article>
+</html>

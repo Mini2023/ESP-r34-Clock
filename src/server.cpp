@@ -1,6 +1,8 @@
 #include "device.h"
-#include "modes.h"
+#include "mode_state.h"
+#include "spotify.h"
 #include "access.h"
+#include "sessions.h"
 #include "assets.h"
 #include <esp_http_server.h>
 #include <lwip/sockets.h>
@@ -51,8 +53,14 @@ bool ipv4(const sockaddr_storage& addr, uint32_t& result) {
     return true;
 }
 
-bool authorized(Req r) {
-    // Custom header + no CORS, numeric Host allowlist, and a key on the LAN.
+enum class Access { Invalid, Guest, Direct, Browser, Key, Automation };
+dashboard::Sessions sessions;
+int browser(Req r) {
+    char cookies[384];
+    if (httpd_req_get_hdr_value_str(r, "Cookie", cookies, sizeof cookies) != ESP_OK) return -1;
+    return sessions.find(cookies);
+}
+Access accessFor(Req r) {
     sockaddr_storage local{}, peer{};
     socklen_t localLen = sizeof local, peerLen = sizeof peer;
     int fd = httpd_req_to_sockfd(r);
@@ -60,23 +68,26 @@ bool authorized(Req r) {
     if (getsockname(fd, reinterpret_cast<sockaddr*>(&local), &localLen) ||
         getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &peerLen) || !ipv4(local, dst) ||
         !ipv4(peer, src))
-        return false;
+        return Access::Invalid;
     IPAddress ip(dst);
-#ifdef CYD_SELFTEST
-    Serial.printf("[TEST] AF=%d ip=%s peer=%s host=%d origin=%d header=%d\n", local.ss_family,
-                  ip.toString().c_str(), IPAddress(src).toString().c_str(),
-                  sameHeader(r, "Host", "192.168.4.1"), sameHeader(r, "Origin", "http://192.168.4.1"),
-                  sameHeader(r, "X-CYD", "1"));
-#endif
-    String host = ip.toString();
-    if (!sameHeader(r, "Host", host.c_str()) && !sameHeader(r, "Host", (host + ":80").c_str()))
-        return false;
-    if (httpd_req_get_hdr_value_len(r, "Origin") &&
-        !sameHeader(r, "Origin", ("http://" + host).c_str()))
-        return false;
-    if (!sameHeader(r, "X-CYD", "1")) return false;
     bool direct = ip == WiFi.softAPIP() && (ntohl(src) & 0xffffff00U) == 0xc0a80400U;
-    return direct || sameHeader(r, "X-CYD-Key", AccessKey);
+    bool home = WiFi.isConnected() && ip == WiFi.localIP();
+    char host[64], origin[80];
+    bool hasOrigin = httpd_req_get_hdr_value_len(r, "Origin") != 0;
+    if ((!home && !direct) || !sameHeader(r, "X-CYD", "1") ||
+        httpd_req_get_hdr_value_str(r, "Host", host, sizeof host) != ESP_OK ||
+        (hasOrigin && httpd_req_get_hdr_value_str(r, "Origin", origin, sizeof origin) != ESP_OK) ||
+        !dashboard::matches(host, hasOrigin ? origin : nullptr, ip.toString().c_str(), home))
+        return Access::Invalid;
+    char token[33];
+    if (httpd_req_get_hdr_value_len(r, "X-CYD-Automation"))
+        return httpd_req_get_hdr_value_str(r, "X-CYD-Automation", token, sizeof token) == ESP_OK &&
+                       sessions.automation.matches(token)
+                   ? Access::Automation
+                   : Access::Invalid;
+    if (direct) return Access::Direct;
+    if (sameHeader(r, "X-CYD-Key", AccessKey)) return Access::Key;
+    return browser(r) >= 0 ? Access::Browser : Access::Guest;
 }
 
 struct Asset {
@@ -89,9 +100,10 @@ const Asset assets[] = {{"/", "text/html; charset=utf-8", Page, sizeof Page},
                         {"/style.css", "text/css", Css, sizeof Css},
                         {"/app.js", "application/javascript", App, sizeof App},
                         {"/actors.js", "application/javascript", Actors, sizeof Actors},
-                        {"/signs.bin", "application/octet-stream", modes::SignTiles, modes::SignBytes},
+                        {"/atlas.bin", "application/octet-stream", modes::SignTiles, modes::SignBytes},
                         {"/faces.js", "application/javascript", Faces, sizeof Faces},
                         {"/codec.js", "application/javascript", Codec, sizeof Codec},
+                        {"/cyd.yaml", "text/plain; charset=utf-8", HomeAssistant, sizeof HomeAssistant},
                         {"/sans.woff", "font/woff", Font, sizeof Font},
                         {"/FONT-LICENSE.txt", "text/plain", License, sizeof License}};
 
@@ -106,26 +118,55 @@ esp_err_t asset(Req r) {
     return result;
 }
 
-esp_err_t status(Req r) {
+// A periodic Home Assistant poll needs neither storage accounting nor
+// private fields such as the weather location and the counter target.
+esp_err_t automationStatus(Req r) {
+    char data[256];
+    {
+        Lock guard(device.mutex);
+        const auto& s = device.settings;
+        const auto& state = modes::state;
+        const auto& pc = state.pc;
+        snprintf(data, sizeof data,
+                 "{\"mode\":%u,\"power\":%u,\"brightness\":%u,\"timer\":{\"ms\":%u},"
+                 "\"usb\":{\"online\":%u,\"cpu\":%u,\"ram\":%u,\"gpu\":%d}}",
+                 state.opts.mode, s.power, s.brightness, state.timer.remaining, pc.online, pc.cpu,
+                 pc.ram, pc.online ? pc.gpu : -1);
+    }
+    httpd_resp_set_type(r, "application/json");
+    return httpd_resp_sendstr(r, data);
+}
+
+esp_err_t status(Req r, Access role) {
     Space fs;
-    char data[960], modesJson[440];
+    // This single server task also owns the transfer buffer.
+    char* data = reinterpret_cast<char*>(transfer);
+    char modesJson[1152];
+    bool complete;
     {
         Lock guard(device.mutex);
         modes::status(modesJson, sizeof modesJson);
         auto& m = device.current;
+        const auto& lib = device.library;
         auto& s = device.settings;
-        snprintf(data, sizeof data,
-                 "{\"sd\":%u,\"onCard\":%u,\"total\":%llu,\"used\":%llu,\"limit\":%u,\"size\":%u,"
-                 "\"frames\":%u,\"kind\":%u,"
-                 "\"crc\":%u,\"width\":%u,\"fit\":%u,\"power\":%u,\"brightness\":%u,\"speed\":%u,"
-                 "\"paused\":%u,\"rotation\":%u,\"invert\":%u,\"fault\":%u,\"station\":%u,"
-                 "\"ip\":\"%s\",\"lan\":\"%s\",\"heap\":%u,%s}",
-                 device.sd, device.onCard, fs.total, fs.used, fs.limit, m.size, m.frames, m.kind, m.crc,
-                 m.width, m.fit, s.power, s.brightness, s.speed, s.paused, s.rotation, s.invert,
-                 device.fault, device.network.ssid[0] != 0, WiFi.softAPIP().toString().c_str(),
-                 WiFi.isConnected() ? WiFi.localIP().toString().c_str() : "", ESP.getFreeHeap(),
-                 modesJson);
+        int n = snprintf(
+            data, sizeof transfer,
+            "{\"mdns\":%u,\"direct\":%u,\"automation\":%u,\"sd\":%u,\"onCard\":%u,\"total\":%llu,"
+            "\"used\":%llu,\"limit\":%u,\"size\":%u,"
+            "\"frames\":%u,\"kind\":%u,\"items\":%u,\"item\":%u,\"cycle\":%u,"
+            "\"crc\":%u,\"width\":%u,\"fit\":%u,\"power\":%u,\"brightness\":%u,\"speed\":%u,"
+            "\"paused\":%u,\"rotation\":%u,\"invert\":%u,\"fault\":%u,\"station\":%u,"
+            "\"ip\":\"%s\",\"lan\":\"%s\",\"heap\":%u,%s",
+            device.mdns && WiFi.isConnected(), role == Access::Direct, sessions.automation.present(),
+            device.sd, device.onCard, fs.total, fs.used, fs.limit, m.size, m.frames, m.kind, lib.count,
+            lib.ordinal(), lib.cycle, m.crc, m.width, m.fit, s.power, s.brightness, s.speed, s.paused,
+            s.rotation, s.invert, device.fault, device.network.ssid[0] != 0,
+            WiFi.softAPIP().toString().c_str(),
+            WiFi.isConnected() ? WiFi.localIP().toString().c_str() : "", ESP.getFreeHeap(), modesJson);
+        complete = n > 0 && size_t(n) < sizeof transfer &&
+                   spotify::json(data + n, sizeof transfer - n);
     }
+    if (!complete) return fail(r, "500 Internal Server Error", "Status zu lang.");
     httpd_resp_set_type(r, "application/json");
     return httpd_resp_sendstr(r, data);
 }
@@ -142,11 +183,102 @@ bool receive(Req r, uint8_t* dst, size_t count) {
     return true;
 }
 
-esp_err_t configure(Req r) {
-    char body[98] = {};
+esp_err_t spotifyApi(Req r) {
+    if (r->method == HTTP_GET) {
+        // Copy a single thumbnail before writing to the network. A track change
+        // during the transfer cannot invalidate the buffer or stall the panel.
+        std::unique_ptr<uint16_t[]> pixels;
+        char version[12];
+        {
+            Lock lock(device.mutex);
+            auto& p = spotify::player;
+            if (p.cover && p.art && modes::active() == modes::Spotify) {
+                pixels.reset(new (std::nothrow) uint16_t[spotify::Pixels]);
+                if (pixels) memcpy(pixels.get(), p.art, spotify::Pixels * 2);
+                snprintf(version, sizeof version, "%u", p.version);
+            }
+        }
+        if (!pixels) return fail(r, "404 Not Found", "Kein Cover.");
+        httpd_resp_set_hdr(r, "X-CYD-Art", version);
+        httpd_resp_set_type(r, "application/octet-stream");
+        return httpd_resp_send(r, reinterpret_cast<char*>(pixels.get()), spotify::Pixels * 2);
+    }
+    auto body = reinterpret_cast<char*>(transfer);
+    if (!r->content_len || r->content_len > 1100 || !receive(r, transfer, r->content_len) ||
+        memchr(body, 0, r->content_len))
+        return fail(r, "400 Bad Request", "Ungültige Eingabe.");
+    body[r->content_len] = 0;
+    char reply[512] = "OK";
+    bool accepted;
+    {
+        Lock lock(device.mutex);
+        accepted = spotify::setup(body, reply, sizeof reply);
+    }
+    memset(transfer, 0, r->content_len);
+    if (!accepted) return fail(r, "400 Bad Request", "Eingabe prüfen oder Anmeldung neu starten.");
+    httpd_resp_set_type(r, "text/plain");
+    return httpd_resp_sendstr(r, reply);
+}
+
+esp_err_t account(Req r, Access role) {
+    char body[80] = {}, token[33] = {}, setCookie[128];
+    if (!r->content_len || r->content_len >= sizeof body ||
+        !receive(r, reinterpret_cast<uint8_t*>(body), r->content_len) || strlen(body) != r->content_len)
+        return fail(r, "400 Bad Request", "Ungültige Eingabe.");
+    const bool privileged = role == Access::Browser || role == Access::Direct || role == Access::Key;
+    if (!strcmp(r->uri, "/api/automation")) {
+        if (!privileged) return fail(r, "401 Unauthorized", "Bitte anmelden.");
+        auto update = sessions;
+        if (!strcmp(body, "create")) {
+            dashboard::generate(token);
+            update.automation.set(token);
+        } else if (!strcmp(body, "remove"))
+            update.automation = {};
+        else
+            return fail(r, "400 Bad Request", "Ungültige Aktion.");
+        if (!sessions.save(update)) return fail(r, "500 Storage Error", "Speichern fehlgeschlagen.");
+        httpd_resp_set_type(r, "text/plain");
+        return httpd_resp_sendstr(r, token[0] ? token : "OK");
+    }
+    const int index = browser(r);
+    unsigned lifetime = 0;
+    if (!strncmp(body, "login=", 6)) {
+        bool granted = !strcmp(body + 6, AccessKey);
+        if (!granted) {
+            Lock lock(device.mutex);
+            granted = device.pairing.use(body + 6, millis());
+        }
+        if (!granted) return fail(r, "401 Unauthorized", "Code abgelaufen oder Eingabe falsch.");
+        dashboard::generate(token);
+        if (!sessions.add(token, index))
+            return fail(r, "500 Storage Error", "Speichern fehlgeschlagen.");
+        lifetime = dashboard::Lifetime;
+    } else if (!strcmp(body, "logout") || (privileged && !strcmp(body, "all"))) {
+        auto update = sessions;
+        if (!strcmp(body, "all")) {
+            for (auto& c : update.clients)
+                c = {};
+            Lock lock(device.mutex);
+            device.pairing.clear();
+        } else if (index >= 0)
+            update.clients[index] = {};
+        if ((index >= 0 || !strcmp(body, "all")) && !sessions.save(update))
+            return fail(r, "500 Storage Error", "Speichern fehlgeschlagen.");
+    } else
+        return fail(r, "400 Bad Request", "Ungültige Aktion.");
+    snprintf(setCookie, sizeof setCookie, "cyd=%s; Path=/api; HttpOnly; SameSite=Strict; Max-Age=%u",
+             token, lifetime);
+    httpd_resp_set_hdr(r, "Set-Cookie", setCookie);
+    return ok(r);
+}
+
+esp_err_t configure(Req r, Access role) {
+    char body[384] = {};
     if (r->content_len == 0 || r->content_len >= sizeof body ||
         !receive(r, reinterpret_cast<uint8_t*>(body), r->content_len) || strlen(body) != r->content_len)
         return fail(r, "400 Bad Request", "Ungültige Eingabe.");
+    if (role == Access::Automation && !dashboard::automationCommand(r->uri, body))
+        return fail(r, "403 Forbidden", "Aktion nicht freigegeben.");
     if (!strcmp(r->uri, "/api/mode")) {
         int result;
         {
@@ -154,7 +286,7 @@ esp_err_t configure(Req r) {
             result = modes::configure(body);
         }
         if (result == 400)
-            return fail(r, "400 Bad Request", "Ungültige Modus-Einstellung oder Ortsangabe.");
+            return fail(r, "400 Bad Request", "Ungültige Einstellung. Bitte die Eingaben prüfen.");
         if (result != 200)
             return fail(r, "500 Storage Error", "Einstellung konnte nicht gespeichert werden.");
         return ok(r);
@@ -172,8 +304,9 @@ esp_err_t configure(Req r) {
             strcpy(net.key, split);
         }
         Lock guard(device.mutex);
-        saved = device.nvs.putBytes("network", &net, sizeof net) == sizeof net;
+        saved = sessions.save({}) && device.nvs.putBytes("network", &net, sizeof net) == sizeof net;
         if (saved) {
+            device.pairing.clear();
             device.network = net;
             device.networkChanged = true;
         }
@@ -211,8 +344,14 @@ esp_err_t configure(Req r) {
 }
 
 esp_err_t download(Req r) {
-    if (!device.current.size) return fail(r, "404 Not Found", "Kein Medium.");
-    File in = openMedia();
+    File in;
+    bool available;
+    {
+        Lock guard(device.mutex);
+        available = device.current.size != 0;
+        if (available) in = openMedia();
+    }
+    if (!available) return fail(r, "404 Not Found", "Kein Medium.");
     if (!in) return fail(r, "500 Storage Error", "Datei nicht lesbar.");
     httpd_resp_set_type(r, "application/octet-stream");
     size_t left = in.size();
@@ -229,6 +368,14 @@ esp_err_t upload(Req r) {
     if (!device.mounted) return fail(r, "503 Unavailable", "Kein Speicher verfügbar.");
     if (!sameHeader(r, "Content-Type", "application/octet-stream") || r->content_len < 22)
         return fail(r, "400 Bad Request", "Mediendaten fehlen.");
+    if (device.sd) {
+        bool full;
+        {
+            Lock guard(device.mutex);
+            full = device.library.vacant() == media::Library::Slots;
+        }
+        if (full) return fail(r, "507 Insufficient Storage", "SD-Bibliothek voll.");
+    }
     auto& fs = destination();
     const char* path = device.sd ? SdIncoming : Incoming;
     if (device.sd && !fs.exists(SdDir) && !fs.mkdir(SdDir))
@@ -279,12 +426,21 @@ esp_err_t api(Req r) {
                   !strcmp(r->uri, "/api/status")  ? "status"
                   : !strcmp(r->uri, "/api/media") ? "media"
                                                   : "config");
-    if (!authorized(r)) return fail(r, "401 Unauthorized", "Bitte das CYD-Passwort eingeben.");
-    if (!strcmp(r->uri, "/api/status")) return status(r);
+    auto role = accessFor(r);
+    if (role == Access::Invalid) return fail(r, "401 Unauthorized", "Anmeldung erforderlich.");
+    if (role != Access::Automation &&
+        (!strcmp(r->uri, "/api/session") || !strcmp(r->uri, "/api/automation")))
+        return account(r, role);
+    if (role == Access::Guest) return fail(r, "401 Unauthorized", "Bitte Gerät entsperren.");
+    if (!strcmp(r->uri, "/api/status"))
+        return role == Access::Automation ? automationStatus(r) : status(r, role);
+    if (role == Access::Automation && strcmp(r->uri, "/api/settings") && strcmp(r->uri, "/api/mode"))
+        return fail(r, "403 Forbidden", "Aktion nicht freigegeben.");
+    if (!strcmp(r->uri, "/api/spotify")) return spotifyApi(r);
     if (!strcmp(r->uri, "/api/media")) return r->method == HTTP_POST ? upload(r) : download(r);
     if (!strcmp(r->uri, "/api/wifi") || !strcmp(r->uri, "/api/mode") ||
         !strcmp(r->uri, "/api/settings"))
-        return configure(r);
+        return configure(r, role);
     return fail(r, "404 Not Found", "Unbekannte Adresse.");
 }
 } // namespace
@@ -292,7 +448,8 @@ esp_err_t api(Req r) {
 bool startHttp() {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.stack_size = 8192;
-    config.max_uri_handlers = 16;
+    sessions.load();
+    config.max_uri_handlers = 22;
     config.max_open_sockets = 7;
     config.open_fn = [](httpd_handle_t, int) -> esp_err_t {
         Serial.println("[HTTP] TCP connected");
@@ -326,6 +483,8 @@ bool startHttp() {
                    Serial.println("[HTTP] ping");
                    return ok(r);
                }) &&
+           add("/api/session", HTTP_POST, api) && add("/api/automation", HTTP_POST, api) &&
+           add("/api/spotify", HTTP_GET, api) && add("/api/spotify", HTTP_POST, api) &&
            add("/api/status", HTTP_GET, api) && add("/api/media", HTTP_POST, api) &&
            add("/api/media", HTTP_GET, api) && add("/api/settings", HTTP_POST, api) &&
            add("/api/wifi", HTTP_POST, api) && add("/api/mode", HTTP_POST, api);

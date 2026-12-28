@@ -1,0 +1,78 @@
+# CYD Studio • config/packages/cyd.yaml
+# configuration.yaml: homeassistant: packages: !include_dir_named packages
+# Den Schlüssel aus CYD Studio in config/secrets.yaml eintragen.
+# Falls mDNS fehlt, cyd-display.local überall durch die Heimnetz-IP ersetzen.
+rest:
+  - resource: http://cyd-display.local/api/status
+    scan_interval: 15
+    timeout: 8
+    headers:
+      X-CYD: "1"
+      X-CYD-Automation: !secret cyd_dashboard_token
+    binary_sensor:
+      - name: CYD Display
+        unique_id: cyd_display_power
+        value_template: "{{ value_json.power == 1 }}"
+        device_class: power
+    sensor:
+      - name: CYD Modus
+        unique_id: cyd_display_mode
+        value_template: "{{ {0:'Medien', 2:'Wetter', 3:'Uhr', 4:'Pomodoro', 5:'Live-Counter', 6:'USB', 7:'Spotify'}.get(value_json.mode, 'Unbekannt') }}"
+      - name: CYD Helligkeit
+        unique_id: cyd_display_brightness
+        value_template: "{{ value_json.brightness }}"
+        unit_of_measurement: "%"
+      - name: CYD Pomodoro Restzeit
+        unique_id: cyd_display_pomodoro
+        value_template: "{{ (value_json.timer.ms + 999) // 1000 }}"
+        device_class: duration
+        unit_of_measurement: s
+      - name: CYD CPU
+        unique_id: cyd_display_cpu
+        availability: "{{ value_json.usb.online == 1 }}"
+        value_template: "{{ value_json.usb.cpu }}"
+        unit_of_measurement: "%"
+      - name: CYD GPU
+        unique_id: cyd_display_gpu
+        availability: "{{ value_json.usb.online == 1 and value_json.usb.gpu >= 0 }}"
+        value_template: "{{ value_json.usb.gpu }}"
+        unit_of_measurement: "%"
+      - name: CYD RAM
+        unique_id: cyd_display_ram
+        availability: "{{ value_json.usb.online == 1 }}"
+        value_template: "{{ value_json.usb.ram }}"
+        unit_of_measurement: "%"
+
+rest_command:
+  cyd_display:
+    url: http://cyd-display.local/api/settings
+    method: post
+    headers:
+      X-CYD: "1"
+      X-CYD-Automation: !secret cyd_dashboard_token
+    content_type: text/plain
+    payload: "power={{ power }}"
+  cyd_brightness:
+    url: http://cyd-display.local/api/settings
+    method: post
+    headers:
+      X-CYD: "1"
+      X-CYD-Automation: !secret cyd_dashboard_token
+    content_type: text/plain
+    payload: "brightness={{ brightness }}"
+  cyd_mode:
+    url: http://cyd-display.local/api/mode
+    method: post
+    headers:
+      X-CYD: "1"
+      X-CYD-Automation: !secret cyd_dashboard_token
+    content_type: text/plain
+    payload: "mode={{ mode }}"
+  cyd_timer:
+    url: http://cyd-display.local/api/mode
+    method: post
+    headers:
+      X-CYD: "1"
+      X-CYD-Automation: !secret cyd_dashboard_token
+    content_type: text/plain
+    payload: "timer={{ timer }}"

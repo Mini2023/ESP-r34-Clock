@@ -5,12 +5,39 @@
 class TFT_eSPI;
 
 namespace modes {
-enum Mode : uint8_t { Media = 0, Weather = 2, Pixel = 3 };
-enum PixelStyle : uint8_t { NightSky, Classic, Sakura, Blue };
+enum Mode : uint8_t { Media = 0, Weather = 2, Pixel = 3, Timer = 4, Counter = 5, Usb = 6, Spotify = 7 };
+constexpr Mode Order[] = {Pixel, Weather, Timer, Counter, Usb, Spotify, Media};
+constexpr int ModeCount = sizeof Order / sizeof Order[0];
+inline Mode adjacent(Mode current, int direction) {
+    for (int i = 0; i < ModeCount; ++i)
+        if (Order[i] == current) return Order[(i + ModeCount + direction) % ModeCount];
+    return Pixel;
+}
+enum PixelStyle : uint8_t { NightSky, Classic, Sakura, Blue, Aurora, Clouds, White, Coast };
+enum Cast : uint8_t { Auto, Original, Azure, Guild, Campus, Pearl };
+inline Cast resolved(Cast pack, PixelStyle style) {
+    if (pack != Auto) return pack;
+    return style == Blue                       ? Azure
+           : style == Aurora                   ? Guild
+           : style == Clouds || style == Coast ? Campus
+           : style == White                    ? Pearl
+                                               : Original;
+}
+inline const char* styleName(PixelStyle style) {
+    static const char* const names[] = {"Nacht",      "Klassik", "Sakura", "Blau",
+                                        "Polarlicht", "Wolken",  "Weiss",  "Hafen"};
+    return names[style];
+}
+inline const char* castName(Cast pack) {
+    static const char* const names[] = {"Auto", "Original", "Blau", "Sternengilde", "Campus", "Perle"};
+    return names[pack];
+}
+void welcome(TFT_eSPI& lcd, bool full);
+void previewCast(TFT_eSPI& lcd, int top, int height);
 extern const uint8_t SignTiles[];
 extern const size_t SignBytes;
-enum WeatherState : uint8_t {
-    NoCity,
+enum DataState : uint8_t {
+    Unconfigured,
     Offline,
     NeedTime,
     Loading,
@@ -55,6 +82,9 @@ bool parseForecast(const char* json, Forecast& data);
 const char* description(int code, bool day);
 void init();
 void networkTick();
+void usbTick();
+void tick(uint32_t now); // caller holds device.mutex
+int select(Mode mode);
 Mode active(); // When called from other tasks, hold device.mutex.
 void status(char* out, size_t size);
 int configure(const char* command); // caller holds device.mutex

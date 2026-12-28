@@ -5,7 +5,7 @@
 // Exercise the same HTTP handlers as a browser using the local AP address.
 namespace diagnostic {
 String exchange(const char* path, const uint8_t* body = nullptr, size_t length = 0, bool header = true,
-                bool shortBody = false) {
+                bool shortBody = false, bool badCrc = false) {
     WiFiClient client;
     client.setTimeout(7);
     if (!client.connect(WiFi.softAPIP(), 80, 2500)) {
@@ -23,7 +23,12 @@ String exchange(const char* path, const uint8_t* body = nullptr, size_t length =
         return "";
     }
     if (body) {
-        for (size_t i = 0; i < length; i += 1024) {
+        // Change just the CRC on the wire instead of embedding the animation twice.
+        if (badCrc) {
+            client.write(body, 4);
+            client.write(uint8_t(body[4] ^ 0x80));
+        }
+        for (size_t i = badCrc ? 5 : 0; i < length; i += 1024) {
             auto n = std::min(size_t(1024), length - i);
             if (client.write(body + i, n) != n) break;
             delay(3);
@@ -37,8 +42,8 @@ String exchange(const char* path, const uint8_t* body = nullptr, size_t length =
         if (row == "\r" || !row.length()) break;
         if (row.startsWith("Content-Length: ")) n = row.substring(16).toInt();
     }
-    if (n < 1024 && n) {
-        char buf[1024];
+    if (n < 1600 && n) {
+        static char buf[1600];
         size_t got = client.readBytes(buf, n);
         buf[got] = 0;
         Serial.printf("[TEST] %s\n", buf);
@@ -110,7 +115,7 @@ void task(void*) {
     delay(1100);
     exchange("/api/status");
     exchange("/api/media", animation, sizeof animation, true, true);
-    exchange("/api/media", broken, sizeof broken);
+    exchange("/api/media", animation, sizeof animation, true, false, true);
     exchange("/api/status");
     exchange("/api/media", animation, sizeof animation);
     delay(1100);
@@ -132,11 +137,12 @@ void task(void*) {
     get("/", 1000);
     get("/app.js", 2000);
     get("/actors.js", 100);
-    get("/signs.bin", modes::SignBytes);
+    get("/atlas.bin", modes::SignBytes);
     get("/faces.js", 500);
     get("/codec.js", 2000);
     get("/style.css", 1000);
     get("/sans.woff", 20000);
+    get("/cyd.yaml", 500);
     get("/FONT-LICENSE.txt", 500);
     get("/api/media", sizeof animation, true);
     Serial.printf("[TEST] END heap=%u min=%u\n", ESP.getFreeHeap(), ESP.getMinFreeHeap());
