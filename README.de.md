@@ -6,65 +6,140 @@
 
 Auf dem **Cheap Yellow Display (CYD)** hat jede Ziffer ihre eigene Figur. Um **16:56 Uhr** blinzeln die beiden Sechsen gleichzeitig. Eine Minute später macht die Figur ganz rechts Platz für die Sieben.
 
-Wische nach links oder rechts zwischen **Uhr, Wetter, Pomodoro, Live-Counter, USB, Spotify und Medien**. Ein Tipp öffnet die Einstellungen des aktuellen Modus. Die Figuren zeigen auch die verbleibende Fokuszeit, den Live-Wert und die Auslastung von CPU, GPU und RAM.
+**Neu in CYD Studio** · Mit Pomodoro, Live-Counter, PC-Werten über USB und der Spotify-Fernbedienung gibt es jetzt sieben statt drei Modi. Für die Pixeluhr stehen acht Hintergründe und fünf Figurenpacks zur Wahl. Auf einer microSD-Karte kannst du bis zu 1.000 Bilder und GIFs sammeln.
 
-[Uhrendesigns](#uhrendesigns) · [Touch und Wetter](#touch-und-wetter) · [Dashboard](#dashboard) · [Schnellstart](#schnellstart) · [Handbuch](docs/handbuch.md)
+[Schnellstart](#schnellstart) · [Sieben Modi](#sieben-modi) · [Uhrendesigns](#uhrendesigns) · [Spotify](#spotify) · [Dashboard](#dashboard) · [Home Assistant](#home-assistant)
 
-## CYD Studio · Hafen
+[Handbuch](docs/handbuch.md) · [Schnellstartkarte zum Ausdrucken](output/pdf/CYD-Studio-Schnellstart.pdf)
 
-[**Schnellstartkarte**](output/pdf/CYD-Studio-Schnellstart.pdf) · [Abendlicht](docs/handbuch.md#abendlicht) · [Bedienung](docs/handbuch.md#direkt-am-display)
+## Sieben Modi
 
-| Morgen | Abend | Nacht |
-|:---:|:---:|:---:|
-| ![Morgenlicht](docs/readme/morgen.png) | ![Sonnenuntergang](docs/readme/abend.png) | ![Hafennacht](docs/readme/hafennacht.png) |
+| Pixeluhr am Abend | Schnellwahl |
+|:---:|:---:|
+| ![Vier Figuren zeigen die Uhrzeit am Hafen bei Sonnenuntergang](docs/readme/abend.png) | ![Sieben Kacheln mit einem Stern am aktiven Spotify-Modus](docs/readme/spotify-grid.png) |
 
-Der Hafen wechselt ab 06:00, 09:00, 17:00 und 21:00 Uhr die Farben. Im Uhrmenü kannst du das Datum einblenden. Wische nach unten für die Schnellwahl oder tippe im Menü auf den Modusnamen. Unter **Display → Abendlicht** lässt sich das Display nachts per Zeitplan dimmen.
+**Wische nach links oder rechts**, um die Modi der Reihe nach zu wechseln. Das CYD merkt sich den letzten Modus auch nach einem Neustart.
+
+**Wische nach unten** für die Schnellwahl. Im Medienmodus blätterst du damit durch die Dateien. Die Schnellwahl erreichst du in jedem Modus über das Menü. Tippe dazu auf den Hintergrund und dann auf den Modusnamen mit dem Kachelsymbol.
+
+| Modus | Das siehst du | Das brauchst du |
+|---|---|---|
+| [Pixeluhr](#uhrendesigns) | Uhrzeit mit Figuren, auf Wunsch mit Wochentag, Datum und Sekunden | Uhrzeit vom Browser oder einem Zeitserver |
+| [Wetter](#wetter-und-live-counter) | Temperatur, Wetterlage, Wind und Luftfeuchte | Internet und einen Ort |
+| [Pomodoro](#pomodoro) | Countdown für Fokus und Pause | Nur das CYD |
+| [Live-Counter](#wetter-und-live-counter) | GitHub-Sterne, Bitcoin-Kurs, YouTube-Abos oder Twitch-Follower | Internet, für YouTube oder Twitch zusätzlich eigene Zugangsdaten |
+| [USB](#usb) | Auslastung von CPU, RAM und optional GPU | Einen PC mit laufendem USB-Helfer |
+| [Spotify](#spotify) | Titel, Interpret, Fortschritt und Wiedergabesteuerung | WLAN mit Internet, Premium und ein aktives Wiedergabegerät |
+| [Medien](#medien) | Eigene Bilder und GIFs | Internen Flash oder eine microSD-Karte |
+
+Tippe für die Einstellungen auf eine Figur oder den Hintergrund. **X** schließt das Menü. Reagiert der Touchscreen versetzt, halte im Vollbild zwei Sekunden lang gedrückt, lass los und tippe nacheinander auf die beiden Kreuze. [Bedienung am Display](docs/handbuch.md#direkt-am-display)
 
 ## Uhrendesigns
 
-| Klassik | Blau |
+Unter **Design** wählst du mit den oberen Pfeilen den Hintergrund und mit den unteren das Figurenpack. Zur Auswahl stehen **Original**, **Blau**, **Sternengilde**, **Campus** und **Perle**. **Auto** wählt die passenden Figuren zum Hintergrund. Ein fest gewähltes Pack bleibt beim Wechsel von Hintergrund und Modus aktiv, auch bei Spotify.
+
+| Polarlicht | Wolken | Weiß | Hafen |
+|:---:|:---:|:---:|:---:|
+| ![Sternengilde unter dem Polarlicht](docs/readme/polarlicht.png) | ![Campus über der Schule](docs/readme/wolken.png) | ![Perle vor weißem Hintergrund](docs/readme/weiss.png) | ![Campus am Hafen bei Tag](docs/readme/tag.png) |
+| **Klassik** | **Blau** | **Nacht** | **Sakura** |
+| ![Originalfiguren auf Hellgrün](docs/readme/klassik.png) | ![Blaue Figuren vor einem blauen Streifen](docs/readme/blau.png) | ![Stadt im Mondlicht](docs/readme/nacht.png) | ![Kirschblüten vor den Bergen](docs/readme/sakura.png) |
+
+[Figurenauswahl](docs/readme/design.png) · [Alle 30 neuen Figuren](docs/readme/packs.png) · [Hochformat](docs/readme/hafen-hoch.png)
+
+Im **Hafen** richtet sich das Licht nach der eingestellten Zeitzone. Um [06:00 Uhr](docs/readme/morgen.png) beginnt der Morgen, um [09:00 Uhr](docs/readme/tag.png) der Tag, um [17:00 Uhr](docs/readme/abend.png) der Abend und um [21:00 Uhr](docs/readme/hafennacht.png) die Nacht. Unter **Nur Vorschau** kannst du im Dashboard alle vier Lichtstimmungen ausprobieren, ohne die Gerätezeit zu ändern.
+
+| Uhrmenü | Abendlicht |
 |:---:|:---:|
-| ![Klassik um 16:56 mit zwei gleichen Sechsen auf Hellgrün](docs/readme/klassik.png) | ![Blau um 14:48 mit alternativen Figuren vor einem blauen Streifen](docs/readme/blau.png) |
-| **Nacht** | **Sakura** |
-| ![Nacht um 23:07 mit Mond, Sternen und einer Stadtsilhouette](docs/readme/nacht.png) | ![Sakura um 09:32 mit Kirschblüten und Bergen](docs/readme/sakura.png) |
-| **Polarlicht** | **Wolken** |
-| ![Sternengilde vor dem Polarlicht](docs/readme/polarlicht.png) | ![Campus über der Schule](docs/readme/wolken.png) |
-| **Weiß** | **USB im weißen Design** |
-| ![Perle auf weißem Hintergrund](docs/readme/weiss.png) | ![CPU und GPU mit Figuren, RAM darunter](docs/readme/usb.png) |
+| ![Zeitformat, Zeitzone, Sekunden und Datum am Touchscreen](docs/readme/touch.png) | ![Beispiel für ein Helligkeitslimit von 4 % zwischen 22 und 7 Uhr](docs/readme/abendlicht.png) |
 
-Unter **Design** kombinierst du acht Hintergründe mit fünf Figurenpacks. **Auto** kombiniert Polarlicht mit der grünen Sternengilde, Wolken und Hafen mit dem blauen Campus-Pack und Weiß mit Perle. Die Figuren sitzen auf den Schildern oder halten sie vor dem Körper, seitlich oder über dem Kopf. Die kleine Sekundenanzeige lässt sich separat einschalten. Die Uhr unterstützt das 12- und 24-Stunden-Format, Hoch- und Querformat sowie Berliner Zeit mit automatischer Sommerzeitumstellung oder UTC.
+- **Pixeluhr** bietet das 12- und 24-Stunden-Format, UTC oder Berliner Zeit mit automatischer Zeitumstellung. Datum und Sekunden lassen sich einzeln einblenden.
+- **Display** öffnet die Einstellungen für Drehung, Farbinvertierung und Helligkeit. Du kannst zwischen 1 und 100 % wählen, bis 10 % in einzelnen Prozentpunkten. **Aus** schaltet die Anzeige ab. Ein Tipp weckt sie wieder.
+- **[Abendlicht](docs/handbuch.md#abendlicht)** dimmt das Display sanft nach einem täglichen Zeitplan. Die Funktion ist anfangs ausgeschaltet. Voreingestellt sind 4 % von 22:00 bis 07:00 Uhr. Das Limit ist von 1 bis 30 % wählbar. Ist die Anzeige schon dunkler, bleibt sie so.
 
-## Touch und Wetter
+## Pomodoro
 
-| Einstellungen am Display | Wetter mit Beispieldaten |
+| Fokuszeit | Zeit für die Pause |
 |:---:|:---:|
-| ![Einstellungen der Pixeluhr](docs/readme/touch.png) | ![Wetter mit zwei Figuren bei 5,7 Grad und Regen](docs/readme/wetter.png) |
-| **Figurenauswahl** | **Fokus geschafft** |
-| ![Vorschau der Campus-Figuren](docs/readme/design.png) | ![Vier Figuren und die Taste Pause starten](docs/readme/pause.png) |
+| ![Countdown mit Fortschrittsbalken und Taste zum Anhalten](docs/readme/fokus.png) | ![Vier Figuren zeigen TOP! über der Taste zum Starten der Pause](docs/readme/pause.png) |
 
-Wische zum gewünschten Modus und tippe für die passenden Einstellungen. **Display** öffnet Helligkeit, Drehung und Farbinvertierung. Mit **X** schließt du das Menü. Das Gerät merkt sich deine Auswahl auch nach einem Neustart.
+Voreingestellt sind **25 Minuten Fokus und 5 Minuten Pause**. Tippe auf die Figuren und dann auf die jeweilige Minutenangabe, um 1 bis 99 Minuten einzugeben. Mit der unteren Taste startest du den Countdown, hältst ihn an oder setzt ihn fort. Sobald die Figuren **TOP!** oder **LOS!** zeigen, startest du darunter die nächste Phase.
 
-- **Nachttisch** – Die Helligkeit reicht von 1 bis 100 %. Bis 10 % kannst du sie in einzelnen Prozentpunkten einstellen. **Aus** schaltet das Display ab. Ein Tipp weckt es wieder.
-- **Wetter** – Gib eine deutsche PLZ direkt am Display oder einen Ort im Dashboard ein. Wähle °C oder °F. Im Wettermodus lädt der ESP32 alle 15 Minuten neue Werte. Bei einem Verbindungsabbruch bleibt die letzte Messung mit Zeitstempel sichtbar.
-- **[Pomodoro](docs/handbuch.md#pomodoro)** – Stelle Fokus und Erholung auf jeweils 1 bis 99 Minuten. Tippe die Minuten an, um den Wert direkt einzugeben. Am Ende erscheint die Taste **Pause starten** oder **Fokus starten** unter den vier Figuren.
-- **[Live-Counter](docs/handbuch.md#live-counter)** – Wähle GitHub Stars, den Bitcoin-Preis in EUR oder USD, YouTube-Abos oder Twitch-Follower im Dashboard. YouTube und Twitch benötigen eigene API-Zugangsdaten.
-- **[USB](docs/handbuch.md#pc-werte-über-usb)** – Der [PC-Helfer](tools/usb-stats.py) sendet CPU, RAM und bei unterstütztem Treiber die GPU-Auslastung. Wähle **CPU + GPU**, **RAM im Fokus** oder den Wechsel alle fünf Sekunden.
-- **[Spotify](docs/handbuch.md#spotify)** – Steuere mit Spotify Premium dein aktives Gerät per WLAN. Das CYD zeigt Titel, Interpret und Fortschritt. Über den Cover-Schalter wechselst du zwischen dem Albumcover mit zwei Figuren und vier Figuren mit Musikschildern. Die Einrichtung erfolgt einmalig im Dashboard.
-- **[Medien](docs/handbuch.md#sd-bibliothek)** – Wische im Vollbild nach oben oder unten oder wähle die Nummer im Menü. Der automatische Wechsel bietet 15, 30, 60 oder 300 Sekunden. Die Wiedergabe lässt sich pausieren und zwischen 0,25× und 3× einstellen.
+Der [Timer](docs/handbuch.md#pomodoro) läuft beim Moduswechsel und bei ausgeschaltetem Display weiter. Ein Neustart beendet die Sitzung. Die eingestellten Zeiten bleiben erhalten.
+
+## Wetter und Live-Counter
+
+Unter **[Wetter](docs/handbuch.md#wetter)** kannst du eine deutsche PLZ direkt am Touchscreen eingeben. Für andere Länder gibst du in CYD Studio den Ort oder die PLZ mit Länderkürzel ein. Du kannst zwischen °C und °F wählen. Im Wettermodus lädt das CYD alle 15 Minuten neue Daten. Bei einem Verbindungsabbruch bleibt die letzte Messung mit Zeitstempel sichtbar. [Wetter mit Beispieldaten](docs/readme/wetter.png)
+
+Für den **[Live-Counter](docs/handbuch.md#live-counter)** wählst du in CYD Studio eine Quelle. Solange der Modus aktiv ist, aktualisiert das CYD die Anzahl der Sterne eines öffentlichen GitHub-Projekts alle zwei Minuten. Den Bitcoin-Kurs in EUR oder USD, YouTube-Abos und Twitch-Follower ruft es jede Minute ab. Nur YouTube und Twitch benötigen eigene API-Zugangsdaten. Gib sie über das private Geräte-WLAN ein.
+
+## USB
+
+| CPU und GPU | RAM im Fokus |
+|:---:|:---:|
+| ![Zwei Figurengruppen für CPU und GPU, darunter die RAM-Auslastung](docs/readme/usb.png) | ![RAM in der Mitte, CPU und GPU darunter](docs/readme/ram.png) |
+
+Schließe ein USB-Datenkabel an, beende den seriellen Monitor und starte den [PC-Helfer](tools/usb-stats.py) mit Python und `pyserial`. Außerhalb von Linux brauchst du zusätzlich `psutil`. Passe den Port an deinen Rechner an.
+
+```bash
+python3 tools/usb-stats.py /dev/ttyUSB0
+```
+
+Die Werte kommen etwa einmal pro Sekunde an. Du kannst eine Ansicht fest einstellen oder alle fünf Sekunden wechseln lassen. Für die GPU braucht der Helfer `nvidia-smi` oder einen Linux-Treiber mit `gpu_busy_percent`. Fehlt der Messwert, erscheinen dort Striche. Beende den Helfer vor dem Flashen mit **Strg+C**. [USB-Einrichtung und Windows-Beispiel](docs/handbuch.md#pc-werte-über-usb)
+
+## Spotify
+
+Steuere die Musikwiedergabe auf deinem Handy oder einem Spotify-Connect-Lautsprecher direkt über WLAN. Nach der Einrichtung **kann der PC ausgeschaltet bleiben**. Tippe unten in der Mitte auf Wiedergabe oder Pause. Die äußeren Tasten springen zum vorherigen oder nächsten Titel. Die gleichen Tasten findest du in CYD Studio.
+
+| Cover an | Cover aus |
+|:---:|:---:|
+| ![Zwei Figuren umrahmen das Beispielcover im Abendlicht](docs/readme/spotify-cover.png) | ![Vier Figuren halten Noten, Herz und Stern unter dem Polarlicht](docs/readme/spotify-figures.png) |
+
+Tippe auf den Titel oder die Figuren, um das Cover ein- oder auszuschalten. In CYD Studio heißt der Schalter **Albumcover anzeigen**. Das CYD merkt sich die Auswahl. Fehlt das Cover, bleiben die Figuren sichtbar.
+
+Liefert Spotify kurzzeitig keinen Status, bleibt der Titel sichtbar, während das CYD erneut nachfragt. Einen Titelsprung wiederholt es dabei nie automatisch. [Hochformat](docs/readme/spotify-vertical.png) · [Hilfe zu Verbindung und Wiedergabe](docs/handbuch.md#spotify)
+
+<details>
+<summary><strong>Spotify Premium verbinden</strong></summary>
+
+1. [Verbinde das CYD mit dem Heimnetz](#schnellstart). Erstelle im [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) eine eigene App für die Web API. Speichere diese Redirect URI exakt so, ohne abschließenden Schrägstrich.
+
+   ```text
+   http://127.0.0.1:43821/callback
+   ```
+
+2. Trage unter **CYD Studio → Spotify** die Client ID deiner App ein. Ein Client Secret brauchst du dafür nicht. Wähle **Anmeldung vorbereiten**, dann **Bei Spotify anmelden** und erlaube den Zugriff.
+3. Der neue Tab meldet, dass die lokale Seite nicht erreichbar ist. Das ist bei diesem Verfahren normal. Kopiere innerhalb von fünf Minuten die **vollständige Adresse** aus dem neuen Tab in das Feld **Rückgabeadresse** im ursprünglichen Tab. Tippe auf **Verbinden**. Halte die Rückgabeadresse geheim.
+4. Starte in Spotify einen Titel. Sobald er auf dem CYD erscheint, kannst du den Browser schließen.
+
+</details>
+
+## Medien
+
+Ziehe ein JPEG, PNG oder GIF in **Medien**. **Fit** zeigt das ganze Bild, **Fill** schneidet es mittig zu und **Stretch** streckt es auf die Displaygröße. Der Browser bereitet die Datei lokal auf. **Auf Display senden** ersetzt die einzelne Datei im internen Flash oder ergänzt die [SD-Bibliothek](docs/handbuch.md#sd-bibliothek).
+
+Auf eine FAT-formatierte microSD-Karte passen je nach freiem Platz **bis zu 1.000 Dateien mit jeweils bis zu 32 MiB**. Wische nach oben für die nächste und nach unten für die vorherige Datei. Alternativ wählst du die Nummer direkt oder lässt das CYD alle 15, 30, 60 oder 300 Sekunden wechseln. **Pause** hält die Animation und den automatischen Wechsel an. Das GIF-Tempo reicht von 0,25× bis 3×.
 
 ## Dashboard
 
-**CYD Studio** läuft direkt auf dem ESP32. Im Browser siehst du die Vorschau, richtest das WLAN ein und stellst Zeitformat, Zeitzone und Displaydrehung ein. Eine zusätzliche App brauchst du dafür nicht.
+**CYD Studio** läuft direkt auf dem ESP32. Am Handy oder Rechner kannst du Designs ausprobieren, Medien hochladen und alle sieben Modi einrichten. Nach dem Stellen läuft die Uhr offline weiter. Die Online-Dienste und der automatische Zeitabgleich brauchen Internet.
 
-**Schon im Heimnetz?** Öffne [cyd-display.local](http://cyd-display.local/) oder tippe am Gerät auf **QR**. Dort stehen die aktuelle IP und dein Einmalcode. Der Browser bleibt bis zu 30 Tage angemeldet. Nutze das Dashboard nur im vertrauten lokalen Netz (HTTP). Unter **Netzwerk → Home Assistant** findest du das [optionale Paket](docs/handbuch.md#home-assistant).
+<p align="center"><img src="docs/readme/spotify-studio.png" width="720" alt="CYD Studio mit allen sieben Modi, Spotify-Vorschau mit Beispieldaten, Hintergrundwahl und Displayeinstellungen"></p>
 
-![CYD Studio mit Pomodoro-Vorschau, Designwahl und einstellbarer Fokus- und Erholungsdauer](docs/readme/dashboard.png)
+**Schon im Heimnetz?** Tippe am CYD auf **QR**. Scanne den Code oder öffne [cyd-display.local](http://cyd-display.local/) bzw. die angezeigte IP und gib die sechs Ziffern ein. Lass das QR-Menü bis zur Anmeldung offen. Der Einmalcode verfällt nach zwei Minuten oder beim Schließen des Menüs.
 
-Für eigene Bilder und GIFs wählst du unter **Medien** den Bildausschnitt und klickst auf **Auf Display senden**. Der Browser bereitet die Datei für das Display auf. Eine FAT-formatierte microSD bietet je nach freiem Platz bis zu **1.000 Medien** mit maximal **32 MiB je Datei**. Ohne Karte behält das CYD ein einzelnes Medium im internen Flash.
+Das CYD merkt sich bis zu vier Browser für höchstens 30 Tage. Unter **Netzwerk** kannst du den aktuellen oder alle Browser abmelden. Das [lokale Dashboard](docs/handbuch.md#dashboard-im-heimnetz) nutzt HTTP. Verwende es nur im vertrauten Netz und richte keine Portfreigabe ein.
+
+### Home Assistant
+
+Lade unter **Netzwerk → Home Assistant** das [Paket](web/cyd.yaml) herunter, lege es unter `packages/cyd.yaml` ab und erstelle einen eigenen Schlüssel. Kopiere die einmalig angezeigte Zeile in `secrets.yaml`. Die [Anleitung](docs/handbuch.md#home-assistant) zeigt, wie du Pakete aktivierst und die Konfiguration prüfst.
+
+Home Assistant liest alle 15 Sekunden Displayzustand, Helligkeit, Modus, Timer und die Auslastung von CPU, GPU und RAM aus. Mit vier Befehlen kannst du das Display ein- und ausschalten, die Helligkeit einstellen, den Modus wechseln und den Timer steuern.
 
 ## Schnellstart
 
 Du brauchst ein **ESP32-2432S028R** mit ILI9341-Display, XPT2046-Touchcontroller und 4 MiB Flash, ein USB-Datenkabel und PlatformIO Core. Prüfe bei anderen CYD-Varianten zuerst den [Displaytreiber und die Pinbelegung](docs/handbuch.md#hardware).
+
+**Update einer bestehenden Installation** · Führe im bisherigen Projektordner `git pull --ff-only` und dann `tools/pio-local run -e cyd` aus. So bleibt die lokale Passwortdatei erhalten. Falls du eine Gerätekennung nutzt, verwende sie beim Bauen und Hochladen erneut. Fahre mit Schritt 2 fort.
 
 ### 1. Projekt holen und bauen
 
@@ -75,11 +150,11 @@ tools/pio-local device list
 tools/pio-local run -e cyd
 ```
 
-Der erste Build erzeugt dein Gerätepasswort in `.secrets/ap-password.txt`. Bewahre es privat auf. Auch die erzeugte Firmware enthält dieses Passwort.
+Der erste Build speichert das Passwort für das Geräte-WLAN in `.secrets/ap-password.txt` und bettet es in die Firmware ein. Halte beides privat. Für [mehrere Geräte](docs/handbuch.md#mehrere-geräte-vorbereiten) stellst du dem Build- und dem Upload-Befehl jeweils dieselbe Gerätekennung voran, zum Beispiel `CYD_UNIT=tisch01`.
 
 ### 2. Firmware installieren
 
-[Sichere bei Bedarf den bisherigen Flash](docs/handbuch.md#vor-dem-überschreiben-sichern). Das Beispiel verwendet unter Linux `/dev/ttyUSB0`. Passe den Port in [platformio.ini](platformio.ini) an, falls dein Board unter einem anderen Namen erscheint.
+Beende den seriellen Monitor und den USB-Helfer. [Sichere den bisherigen Flash](docs/handbuch.md#vor-dem-überschreiben-sichern) vor dem Überschreiben. Bewahre Sicherungen privat auf. Sie können WLAN-Zugangsdaten, Spotify-Tokens und eigene Medien enthalten. Das Linux-Beispiel nutzt `/dev/ttyUSB0`. Passe bei Bedarf den Port in [platformio.ini](platformio.ini) an.
 
 ```bash
 tools/pio-local run -e cyd -t upload
@@ -87,14 +162,13 @@ tools/pio-local run -e cyd -t upload
 
 Das Dashboard ist bereits eingebettet. **Kein `uploadfs` ausführen**, da es das gespeicherte Medium im internen Flash überschreiben würde.
 
-### 3. Heimnetz einrichten
+### 3. CYD Studio öffnen
 
-1. Bei der ersten Einrichtung tippe am Gerät auf **QR → WLAN-Code**. Scanne den Code mit dem Handy, um dich mit **CYD-Display** zu verbinden. Tippe dann auf **Dashboard**.
-2. Öffne [http://192.168.4.1/](http://192.168.4.1/). Fehlt die Uhrzeit, übernimmt das CYD die Zeit des Browsers.
-3. Richte unter **Netzwerk → WLAN einrichten** ein 2,4-GHz-WLAN ein. Für den Zeitabgleich per NTP und aktuelle Wetterdaten braucht das CYD Internetzugang.
-4. Wechsle zurück ins Heimnetz. Tippe auf das Display, dann oben links auf **QR**. Scanne den Code mit dem Handy oder öffne die angezeigte Adresse im Browser und gib den Einmalcode ein.
+1. Tippe auf das Display und dann auf **QR → WLAN-Code**. Scanne den Code mit dem Handy und bleibe auch bei der Meldung „Kein Internet“ mit **CYD-Display** verbunden. Halte diesen QR-Code privat.
+2. Tippe auf **Dashboard** und scanne den zweiten Code oder öffne [http://192.168.4.1/](http://192.168.4.1/). Fehlt die Uhrzeit, übernimmt das CYD die Zeit des Browsers.
+3. Für die Online-Funktionen speicherst du unter **Netzwerk → WLAN einrichten** ein passwortgeschütztes 2,4-GHz-WLAN. Wechsle am Handy zurück in dieses Netz und [melde dich per QR-Code an](#dashboard).
 
-Ohne Internet läuft die Uhr nach dem Stellen selbstständig weiter. Nach einer Stromunterbrechung musst du das Dashboard erneut öffnen, wenn kein Zeitserver erreichbar ist.
+Mit Internetzugang gleicht das CYD die Uhrzeit automatisch per NTP ab. Nach einem Stromausfall ohne Internet öffnest du das Dashboard erneut, um die Uhr zu stellen.
 
 ## Weitere Informationen
 
