@@ -6,6 +6,8 @@ Die Schreibtischuhr für das ESP32-2432S028R hat sieben Ansichten. **Pixeluhr**,
 
 [Schnellstartkarte zum Ausdrucken](../output/pdf/CYD-Studio-Schnellstart.pdf) · A6, beidseitig, lange Kante
 
+**Sprache wählen** · Die Uhr und CYD Studio starten standardmäßig auf Englisch. Tippe am Touchscreen auf **Display → Language EN** für Deutsch oder auf **Display → Sprache DE** für Englisch. In CYD Studio kannst du unter **Display** direkt **EN** oder **DE** auswählen. Das Gerät speichert die Sprache für beide Oberflächen und behält sie bei Updates bei. Die folgenden Schritte verwenden die deutschen Menünamen.
+
 ## Direkt am Display
 
 - **Nach links wischen** blättert im Vollbild von der Uhr über Wetter, Pomodoro, Live-Counter, USB, Spotify und Medien zurück zur Uhr. **Nach rechts wischen** geht in umgekehrter Reihenfolge. Zum Wechsel den Finger mindestens 48 Pixel bewegen und loslassen.
@@ -25,8 +27,8 @@ Die Schreibtischuhr für das ESP32-2432S028R hat sieben Ansichten. **Pixeluhr**,
 
 **WLAN schon eingerichtet?** Gehe direkt zum [Dashboard im Heimnetz](#dashboard-im-heimnetz). Für die erste Verbindung oder bei einem Routerwechsel bleibt der direkte Zugang verfügbar.
 
-1. Per USB anschließen. Drei Figuren begrüßen dich beim Start. Nach der Medienprüfung öffnet sich die zuletzt verwendete Ansicht. Ein Tipp überspringt die Begrüßung und öffnet das Menü. Unter **Display → Language** kannst du von Englisch auf Deutsch wechseln. CYD Studio bietet dieselbe Auswahl unter **Display**.
-2. Tippe oben links auf **QR** und anschließend auf **WLAN-Code**. Scanne den Code mit dem Handy und bleibe im WLAN **CYD-Display**, auch bei der Meldung „Kein Internet“. Der WLAN-Code enthält das dauerhafte Gerätepasswort. Zeige ihn nur Personen, denen du Zugriff geben möchtest. Er verschwindet nach 45 Sekunden und ist nur ohne gespeichertes Heimnetz abrufbar. Das Passwort zum manuellen Verbinden steht neben oder unter dem QR-Code.
+1. Per USB anschließen. Drei Figuren begrüßen dich beim Start. Nach der Medienprüfung öffnet sich die zuletzt verwendete Ansicht. Ein Tipp überspringt die Begrüßung und öffnet das Menü.
+2. Tippe oben links auf **QR** und anschließend auf **WLAN-Code** (auf Englisch **Wi-Fi code**). Scanne den Code mit dem Handy und bleibe im WLAN **CYD-Display**, auch bei der Meldung „Kein Internet“. Der WLAN-Code enthält das dauerhafte Gerätepasswort. Zeige ihn nur Personen, denen du Zugriff geben möchtest. Er verschwindet nach 45 Sekunden und ist nur ohne gespeichertes Heimnetz abrufbar. Das Passwort zum manuellen Verbinden steht neben oder unter dem QR-Code.
 3. Am CYD auf **Dashboard** tippen und den zweiten Code scannen oder [http://192.168.4.1/](http://192.168.4.1/) aufrufen. Auf der Startseite **WLAN einrichten** wählen.
 4. Unter **Netzwerk → WLAN einrichten** ein geschütztes 2,4-GHz-Netz speichern. Wenn unter **QR** eine Heimnetz-IP steht, das Handy wieder mit dem Heimnetz verbinden. Im Alltag reicht dieses Netz. Wetter und Zeitserver benötigen Internet, das Dashboard selbst läuft lokal.
 5. Unter **Medien** JPEG, JPG, PNG oder GIF auswählen oder auf die Seite ziehen. Bei leerem Speicher ist ein lokal erzeugtes Testmotiv verfügbar. **Fit** zeigt alles mit schwarzen Rändern, **Fill** schneidet mittig zu und **Stretch** füllt die Fläche durch Strecken. Transparenz erscheint vor Schwarz.

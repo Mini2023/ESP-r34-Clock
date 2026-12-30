@@ -1,7 +1,10 @@
 #pragma once
 #include <atomic>
+#include <cstring>
 
 namespace ui {
+constexpr char DefaultLanguage[] = "en";
+
 // Read by both the HTTP task and the renderer. The flag is the only mutable
 // state. Text and lookup arrays stay in flash, with no runtime string keys.
 inline std::atomic<bool>& german() {
@@ -9,8 +12,28 @@ inline std::atomic<bool>& german() {
     return de;
 }
 inline const char* language() {
-    return german() ? "de" : "en";
+    return german() ? "de" : DefaultLanguage;
 }
+inline bool validLanguage(const char* code) {
+    return !strcmp(code, DefaultLanguage) || !strcmp(code, "de");
+}
+
+// Start in English unless this device has an explicit, saved German choice.
+template <typename Store> void loadLanguage(Store& prefs, bool ready) {
+    german() = false;
+    if (!ready) return;
+    if (prefs.isKey("lang")) {
+        char code[3] = {};
+        // A failed read must not overwrite a user's saved preference.
+        if (!prefs.getString("lang", code, sizeof code)) return;
+        if (validLanguage(code)) {
+            german() = !strcmp(code, "de");
+            return;
+        }
+    }
+    prefs.putString("lang", DefaultLanguage);
+}
+
 struct Text {
     const char* en;
     const char* de;

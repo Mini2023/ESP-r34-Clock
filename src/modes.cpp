@@ -177,7 +177,7 @@ int configure(const char* body) {
         return 200;
     }
     if (!strncmp(body, "lang=", 5)) {
-        if (strcmp(value, "en") && strcmp(value, "de")) return 400;
+        if (!ui::validLanguage(value)) return 400;
         if (!strcmp(value, ui::language())) return 200;
         if (device.nvs.putString("lang", value) != 2) return 500;
         ui::german() = !strcmp(value, "de");

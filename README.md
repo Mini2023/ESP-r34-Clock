@@ -7,6 +7,8 @@
 >
 > Connect the CYD with a USB data cable and open the installer in desktop Chrome or Edge. **Updating?** Leave **Erase device** unchecked to keep your settings and media.
 
+**English is the default** on the clock and in CYD Studio. On the touchscreen, tap **Display → Language EN** to switch to German or **Display → Sprache DE** to return to English. In CYD Studio, choose **EN** or **DE** under **Display**. Both interfaces share your choice and keep it through restarts and updates.
+
 ![Ten animated characters holding signs numbered 0 through 9](docs/readme/figuren.gif)
 
 On the **Cheap Yellow Display (CYD)**, each digit has its own character. At **16:56**, the two sixes blink in sync. A minute later, the character on the far right makes way for the seven.
@@ -26,8 +28,6 @@ On the **Cheap Yellow Display (CYD)**, each digit has its own character. At **16
 **Swipe left or right** to switch modes. The CYD remembers the last mode after a restart.
 
 **Swipe down** to open the seven tiles. In Media, vertical swipes browse files instead. You can reach the tiles in any mode by tapping the background and then the mode name beside the grid icon.
-
-English is the default. Tap **Display → Language** on the touchscreen or choose **EN** or **DE** under **Display → Language** in CYD Studio. The CYD saves the choice for both interfaces. The screenshots show German.
 
 | Menu | What it shows | What you need |
 |---|---|---|

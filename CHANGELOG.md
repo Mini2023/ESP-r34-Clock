@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.1
+
+- The clock and CYD Studio start in English when no valid language is saved. An update keeps a saved German preference.
+- Tap **Display → Language EN** to switch to German or **Display → Sprache DE** to return to English. In CYD Studio, choose **EN** or **DE** under **Display**.
+- The browser installer, setup guides and printable quick-start card now explain how to choose a language.
+
 ## v1.0.0
 
 First public release for the ESP32-2432S028R Cheap Yellow Display.

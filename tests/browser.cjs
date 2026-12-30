@@ -7,7 +7,8 @@ async function test(){
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM,chromiumSandbox:true})
   try {
     let medium=null, downloads=0, writes=[], errors=[], wifi=[], locked=false
-    const page=await browser.newPage({viewport:{width:1440,height:920}})
+    // The device preference wins even when the browser itself is German.
+    const page=await browser.newPage({viewport:{width:1440,height:920},locale:'de-DE'})
     page.on('pageerror',err=>{errors.push(err);console.error(err)})
     const state={lang:'en',mode:0,epoch:0,seconds:1,city:'',twelve:0,utc:0,ntp:0,weather:{state:0,stamp:0},size:0,crc:0,total:2752512,used:8192,limit:2678784,power:1,brightness:80,rotation:0,paused:0,speed:100,invert:0,ip:'192.168.4.1'}
     Object.assign(state,{style:0,pack:0,date:0,night:{enabled:0,start:88,end:28,level:4,active:0},direct:1,automation:0,mdns:0,showStamp:1,metric:0,fahrenheit:0,uptime:5000})
@@ -124,6 +125,8 @@ async function test(){
       assert.equal(await page.getAttribute('html','lang'),lang)
       assert(!await page.evaluate(()=>/\{[a-zA-Z]+\}|undefined/.test(document.body.innerHTML)))
     }
+    assert.equal(await page.getAttribute('html','lang'),'en')
+    assert.equal(await page.getAttribute('#lang button[lang="en"]','aria-pressed'),'true')
     assert.equal(await page.textContent('#sendText'),'Send to display')
     assert.equal(await page.getAttribute('#zoom','aria-label'),'Enlarge preview')
     await page.setViewportSize({width:320,height:844})
@@ -134,6 +137,11 @@ async function test(){
     await page.reload()
     await page.waitForSelector('#lang button[lang="de"][aria-pressed=true]:enabled')
     assert.equal(await page.getAttribute('#zoom','aria-label'),'Vorschau vergrößern')
+    await language('en')
+    await page.reload()
+    await page.waitForSelector('#lang button[lang="en"][aria-pressed=true]:enabled')
+    assert.equal(await page.textContent('#sendText'),'Send to display')
+    await language('de')
     await page.setViewportSize({width:1440,height:920})
     assert(await page.isVisible('#onboarding'))
     await page.click('#setupHome')

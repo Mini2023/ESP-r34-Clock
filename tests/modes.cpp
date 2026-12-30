@@ -4,8 +4,52 @@
 #include <cstdlib>
 #include <cstring>
 
+namespace {
+struct LanguageStore {
+    const char* saved = nullptr;
+    int writes = 0;
+    bool readable = true;
+    bool isKey(const char* key) const { return !strcmp(key, "lang") && saved; }
+    size_t getString(const char* key, char* out, size_t capacity) const {
+        if (!readable || !isKey(key) || strlen(saved) >= capacity) return 0;
+        strcpy(out, saved);
+        return strlen(saved) + 1;
+    }
+    void putString(const char* key, const char* code) {
+        assert(!strcmp(key, "lang") && !strcmp(code, "en"));
+        saved = "en";
+        ++writes;
+    }
+};
+
+void testLanguage() {
+    LanguageStore prefs;
+    assert(!strcmp(ui::language(), "en"));
+    ui::loadLanguage(prefs, true);
+    assert(prefs.writes == 1 && !strcmp(prefs.saved, "en") && !strcmp(ui::pixel(), "Pixel clock"));
+    ui::loadLanguage(prefs, true);
+    assert(prefs.writes == 1);
+    prefs.saved = "de";
+    ui::loadLanguage(prefs, true);
+    assert(!strcmp(ui::pixel(), "Pixeluhr") && prefs.writes == 1);
+    prefs.readable = false;
+    ui::loadLanguage(prefs, true);
+    assert(!strcmp(ui::language(), "en") && prefs.writes == 1);
+    prefs.readable = true;
+    ui::loadLanguage(prefs, true);
+    assert(!strcmp(ui::language(), "de"));
+    ui::loadLanguage(prefs, false);
+    assert(!strcmp(ui::language(), "en") && prefs.writes == 1);
+    prefs.saved = "xx";
+    ui::loadLanguage(prefs, true);
+    assert(!strcmp(ui::language(), "en") && prefs.writes == 2);
+    assert(!ui::validLanguage("") && !ui::validLanguage("de-DE"));
+}
+} // namespace
+
 int main() {
     using namespace modes;
+    testLanguage();
     setenv("TZ", Berlin, 1);
     tzset();
     tm t;

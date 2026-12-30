@@ -202,11 +202,7 @@ void initStorage() {
     bool ready = device.nvs.begin("cydmedia", false);
     if (!ready) Serial.println("[NVS] using volatile defaults");
     initPassword();
-    char lang[3] = {};
-    if (device.nvs.isKey("lang") && device.nvs.getString("lang", lang, sizeof lang))
-        ui::german() = !strcmp(lang, "de");
-    else if (ready)
-        device.nvs.putString("lang", "en");
+    ui::loadLanguage(device.nvs, ready);
     Settings saved;
     if (device.nvs.isKey("screen") && device.nvs.getBytesLength("screen") == sizeof saved &&
         device.nvs.getBytes("screen", &saved, sizeof saved) == sizeof saved && saved.valid())

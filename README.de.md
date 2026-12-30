@@ -7,6 +7,8 @@
 >
 > Verbinde das CYD per USB-Datenkabel und öffne die Seite am Computer in Chrome oder Edge. **Beim Update** lässt du **Erase device** deaktiviert, damit Einstellungen und Medien erhalten bleiben.
 
+**Englisch ist die Standardsprache** auf der Uhr und in CYD Studio. Tippe am Touchscreen auf **Display → Language EN**, um auf Deutsch zu wechseln. Über **Display → Sprache DE** wechselst du zurück auf Englisch. In CYD Studio wählst du unter **Display** die Option **EN** oder **DE**. Die Auswahl gilt für beide Oberflächen und bleibt bei Neustarts und Updates erhalten.
+
 ![Die zehn animierten Figuren halten die Ziffern 0 bis 9 auf ihren Schildern](docs/readme/figuren.gif)
 
 Auf dem **Cheap Yellow Display (CYD)** hat jede Ziffer ihre eigene Figur. Um **16:56 Uhr** blinzeln die beiden Sechsen gleichzeitig. Eine Minute später macht die Figur ganz rechts Platz für die Sieben.
@@ -26,8 +28,6 @@ Auf dem **Cheap Yellow Display (CYD)** hat jede Ziffer ihre eigene Figur. Um **1
 **Wische nach links oder rechts**, um die Modi der Reihe nach zu wechseln. Das CYD merkt sich den letzten Modus auch nach einem Neustart.
 
 **Wische nach unten** für die Schnellwahl. Im Medienmodus blätterst du damit durch die Dateien. Die Schnellwahl erreichst du in jedem Modus über das Menü. Tippe dazu auf den Hintergrund und dann auf den Modusnamen mit dem Kachelsymbol.
-
-Das CYD startet auf Englisch. Tippe am Touchscreen auf **Display → Language** oder wähle in CYD Studio unter **Display → Language** die Option **DE**. Über **Display → Sprache** wechselst du zurück zu **EN**. Das Gerät speichert die Auswahl für beide Oberflächen.
 
 | Modus | Das siehst du | Das brauchst du |
 |---|---|---|
